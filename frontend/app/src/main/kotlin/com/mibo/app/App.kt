@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import com.mibo.app.data.MessageItem
 import com.mibo.app.data.NotificationTab
+import com.mibo.app.data.ProbeLog
 import com.mibo.app.data.Repo
 import com.mibo.app.data.Settings
 import com.mibo.app.data.Status
@@ -44,6 +45,8 @@ class MiboApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         App.init(this)
+        // 崩溃探针尽早装：未捕获异常写 crash_stack.txt 后原样抛出（通知-点赞闪退排查）。
+        ProbeLog.installCrashHandler()
         WeiboEmojiBitmaps.attach(this)
         // 表情表先有内置的一整份，这里只是顺手把接口里的新表情补进来；失败就继续用内置表。
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)

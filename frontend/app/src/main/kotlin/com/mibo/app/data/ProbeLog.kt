@@ -16,10 +16,38 @@ internal object ProbeLog {
      * 只有带探针/需要导日志调试的版本才在本轮改包里改成 true。
      * 隐藏只是不显示入口，日志照常落盘。
      */
-    const val ENTRY_VISIBLE: Boolean = false
+    const val ENTRY_VISIBLE: Boolean = true // 通知-点赞闪退探针包：入口可见，正式版改回 false
 
     private const val MAX_BYTES = 180_000
     private val lock = Any()
+    private var crashHandlerInstalled = false
+
+    /**
+     * 崩溃探针：未捕获异常先把栈写进 crash_stack.txt，再原样交给原 handler
+     * （进程照常崩、系统照常报，不吞）。App 启动最早处调一次，重复调无副作用。
+     * 写文件本身失败也绝不挡住原 handler。
+     */
+    fun installCrashHandler() {
+        synchronized(lock) {
+            if (crashHandlerInstalled) return
+            crashHandlerInstalled = true
+        }
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching {
+                appendText(
+                    "crash_stack",
+                    "thread=${thread.name} time=${System.currentTimeMillis()}\n" +
+                        error.stackTraceToString(),
+                )
+            }
+            if (previous != null) {
+                previous.uncaughtException(thread, error)
+            } else {
+                android.os.Process.killProcess(android.os.Process.myPid())
+            }
+        }
+    }
 
     private fun file(): File = File(App.context.filesDir, "livephoto_probe.txt")
 

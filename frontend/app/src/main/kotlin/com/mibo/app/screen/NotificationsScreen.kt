@@ -39,7 +39,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,6 +59,7 @@ import com.mibo.app.App
 import com.mibo.app.data.Membership
 import com.mibo.app.data.NotificationItem
 import com.mibo.app.data.NotificationTab
+import com.mibo.app.data.ProbeLog
 import com.mibo.app.data.Status
 import com.mibo.app.data.VerifiedKind
 import com.mibo.app.data.formatWeiboTime
@@ -239,18 +239,19 @@ fun NotificationsScreen(
     val tabs = remember { NotificationTab.entries }
     val initialPage = remember(initialTab, tabs) { tabs.indexOf(initialTab).coerceAtLeast(0) }
     val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { tabs.size })
-    val states = remember { mutableStateMapOf<NotificationTab, NotificationTabState>() }
-    val listStates = remember { mutableStateMapOf<NotificationTab, LazyListState>() }
+    // 五类 state 与 listState 在 remember 时一次预建齐，组合与 draw 期只读不写：
+    // 此前 getOrPut 在组合期（顶栏 scrollFraction 的 draw 期也调）写 SnapshotStateMap，
+    // 写快照状态触发的失效与正在进行的组合/绘制相撞，是通知页闪退的嫌疑点之一。
+    val states = remember { tabs.associateWith { NotificationTabState(it) } }
+    val listStates = remember { tabs.associateWith { LazyListState() } }
     val backdrop = rememberLayerBackdrop()
     val blur = blurEffectsEnabled()
     val horizontalPadding = searchHorizontalPadding()
     var replyTarget by remember { mutableStateOf<NotificationItem?>(null) }
 
-    fun stateFor(tab: NotificationTab): NotificationTabState =
-        states.getOrPut(tab) { NotificationTabState(tab) }
+    fun stateFor(tab: NotificationTab): NotificationTabState = states.getValue(tab)
 
-    fun listStateFor(tab: NotificationTab): LazyListState =
-        listStates.getOrPut(tab) { LazyListState() }
+    fun listStateFor(tab: NotificationTab): LazyListState = listStates.getValue(tab)
 
     // 第一行照详情页 SmallTopAppBar 的中心行高（返回/刷新钮与详情页同高），第二行是页签横栏行高。
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight, NotificationTabsRowHeight)
@@ -476,7 +477,20 @@ fun NotificationsScreen(
                                 tabs = tabs,
                                 selectedIndex = selectedIdx,
                                 onTabSelected = { idx ->
-                                    scope.launch { pagerState.animateScrollToPage(idx) }
+                                    scope.launch {
+                                        // 翻页动画被手势打断/页面销毁时会抛，吞掉不崩；
+                                        // 非取消类异常记探针留证（通知-点赞闪退排查）。
+                                        try {
+                                            pagerState.animateScrollToPage(idx)
+                                        } catch (e: CancellationException) {
+                                            // 正常取消，静默。
+                                        } catch (t: Throwable) {
+                                            ProbeLog.appendText(
+                                                "notif_pager",
+                                                "animateScrollToPage($idx) failed: ${t.stackTraceToString()}",
+                                            )
+                                        }
+                                    }
                                 },
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding),
                             )
