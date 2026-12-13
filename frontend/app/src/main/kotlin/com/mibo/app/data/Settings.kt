@@ -340,8 +340,8 @@ class Settings(context: Context) {
     var systemGlassExperimental by mutableStateOf(sp.getBoolean("system_glass_experimental_v2", false))
         private set
 
-    /** 液态玻璃：顶/底栏改走 Kyant backdrop 折射材质。默认关，与高透互斥。 */
-    var liquidGlass by mutableStateOf(sp.getBoolean("liquid_glass", false))
+    /** 液态玻璃：顶/底栏改走 Kyant backdrop 折射材质。新装默认开，与高透互斥。 */
+    var liquidGlass by mutableStateOf(sp.getBoolean("liquid_glass", true))
         private set
 
     /**
