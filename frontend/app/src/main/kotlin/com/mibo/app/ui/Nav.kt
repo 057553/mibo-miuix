@@ -39,6 +39,7 @@ import com.mibo.app.data.Pic
 import com.mibo.app.data.RelationKind
 import com.mibo.app.screen.SettingsGroup
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -58,32 +59,17 @@ val ExpandRevealSpring: AnimationSpec<Float> =
     spring(dampingRatio = 0.86f, stiffness = 210f, visibilityThreshold = 0.0005f)
 
 /**
- * Where a card page's exit counts as visually landed. The reveal window is back on the
- * card and the layer has long cut to the frozen snapshot — the cut's floor is 0.05 (see
- * snapshotCutProgress in Root.kt) — so below this line the snapshot on screen and the
- * card underneath it are the same pixels in the same place, and the exiting entry can
- * leave the stack instead of holding input until the spring settles at its 0.0005
- * threshold (≈0.6s; the landed point is reached at ≈0.26s). Kept below the cut's floor
- * so the removal always happens on the snapshot face. The spring itself is untouched:
- * it still runs while the page is visibly travelling.
+ * Progress threshold at which a card-page exit releases the entry from the stack.
+ * Keep it below the snapshot handover floor so stack removal occurs while the frozen
+ * card face is still displayed; the underlying card and snapshot then coincide.
  */
 private const val ExpandExitLandedProgress = 0.04f
 
 /**
- * Where an image viewer's exit counts as visually landed — the same line as
- * [ExpandExitLandedProgress], read against the viewer's own shrink (see openFrame in
- * MediaScreens.kt). The exit runs on [ExpandRevealSpring] like the card pages, but the
- * entry still sits on top of the stack — and holds all input — until the spring's
- * mathematical end (≈0.61s to its 0.0005 threshold), and a predictive-back commit
- * additionally waits on the fling offset spring beside it (envelope ≈0.44s to 1%,
- * ≈0.66s to 0.1%). Below this line the frame the viewer draws is within 4% of the
- * thumbnail it is returning into — which reappears the moment the entry leaves — the
- * black backdrop is 96% gone, and a thumbnail-less exit is down to a 4%-alpha fade, so
- * removing the entry here unlocks the list at ≈0.26s instead of ≈0.61s. The spring
- * itself is untouched: it still runs while the picture is visibly travelling.
- * Internal rather than private: the viewer's visual layer (MediaScreens.kt) maps its
- * drawn progress against this same line, so the frame it draws reaches the thumbnail's
- * exact end state at the moment of removal instead of cutting the last 4% in one frame.
+ * Image-viewer exit threshold, read against the viewer's own shrink in openFrame
+ * (MediaScreens.kt). The viewer layer maps its drawn progress against this value so
+ * its thumbnail frame reaches the matching end state when the entry leaves the stack.
+ * Keep this internal because the visual layer consumes the same threshold.
  */
 internal const val ImageExitLandedProgress = 0.04f
 
@@ -240,12 +226,8 @@ internal class ExpandOriginVisibility(
         return false
     }
 
-    private fun matches(active: ExpandOrigin?, candidate: ExpandOrigin): Boolean {
-        if (active == null) return false
-        if (active === candidate) return true
-        val key = active.rowKey
-        return key != null && key == candidate.rowKey
-    }
+    private fun matches(active: ExpandOrigin?, candidate: ExpandOrigin): Boolean =
+        active === candidate
 }
 
 internal val LocalExpandOriginVisibility = staticCompositionLocalOf<ExpandOriginVisibility?> { null }
@@ -348,6 +330,9 @@ class NavEntry(
     /** Bumped on each predictive-back attempt so an interrupted cancel ease-back won't clear a newer gesture. */
     var previewGeneration = 0
 
+    /** Cancel recovery is owned by the UI scope and joined before a new gesture. */
+    var previewReturnJob: Job? = null
+
     /** Whether an image viewer entry has a thumbnail origin to return into when flinging back. */
     var hasReturnTarget = true
 
@@ -446,13 +431,14 @@ class NavState {
         scope.launch {
             withFrameNanos { }
             val expand = entry.expand
+            // The frame yield may race with back, reset, or another page opening.
+            if (expand && (stack.lastOrNull() !== entry || entry.exiting ||
+                    entry.previewing || entry.previewGeneration != 0)) return@launch
             if (expand) {
-                // The reveal is one spring from the card to the full screen; the page itself
-                // never moves or fades (see ExpandLayer in Root.kt), so progress is all
-                // there is to drive.
+                // Only the window moves; the page keeps its final layout and pixels.
                 entry.progress.animateTo(
                     targetValue = 1f,
-                    animationSpec = ExpandRevealSpring,
+                    animationSpec = DetailEnterSpring,
                 )
             } else {
                 val millis = when {
@@ -466,7 +452,10 @@ class NavState {
             }
             // The opening page covers the list by now, so moving the row out from under the bar
             // cannot be seen, and the row is already clear when the page shrinks back into it.
-            alignCardBelowBar(entry.origin)
+            if (!expand || (stack.lastOrNull() === entry && !entry.exiting && !entry.previewing &&
+                    entry.previewGeneration == 0)) {
+                alignCardBelowBar(entry.origin)
+            }
         }
     }
 
@@ -484,6 +473,11 @@ class NavState {
         if (stack.size <= 1) return
         val entry = stack.last()
         if (entry.exiting) return
+        if (!entry.growsFromImage) {
+            entry.previewGeneration++
+            entry.previewReturnJob?.cancel()
+            entry.previewReturnJob = null
+        }
         navigationVersion++
         // A pane page never covered the list, so it hands the window back at once instead of
         // shrinking into a card the user can still see.
@@ -500,43 +494,28 @@ class NavState {
             return
         }
         scope.launch {
-            // A row that ended up under the bar while the page was open still has to be clear of it
-            // before the frame starts shrinking, or the card would come back drawn over the bar.
-            alignCardBelowBar(entry.origin)
-            // Freeze the landing rect now that the row is aligned: from here on the frame aims at
-            // this one rect, however much the live bounds keep twitching underneath it.
-            entry.exitBounds = entry.origin?.bounds
             val expand = entry.expand
+            // A preview already froze its landing rect. Do not move the row or retarget it at commit.
+            if (!(expand && entry.previewing)) {
+                alignCardBelowBar(entry.origin)
+                entry.exitBounds = entry.origin?.bounds
+            }
             val hasFlingOffset = entry.offset.value != Offset.Zero || initialVelocity != Offset.Zero
             coroutineScope {
                 if (expand) {
                     launch {
-                        // The same spring as the way in, run in reverse: the window shrinks
-                        // back into the card on the motion it grew out with, and a fling
-                        // release hands the spring its starting point mid-flight instead of
-                        // restarting a fixed curve — the two stops and starts a tween used
-                        // to stitch together here were what read as the return catching.
-                        // A gesture release also hands over the page's own speed
-                        // (initialProgressVelocity): gesture frames arrive through
-                        // snapTo, which leaves the Animatable's velocity at zero, so
-                        // without it the spring would still start from rest at the seam.
+                        // Detail pages use their dedicated exit spring; gesture velocity is
+                        // passed through because predictive samples arrive via snapTo.
                         entry.progress.animateTo(
                             targetValue = 0f,
-                            animationSpec = ExpandRevealSpring,
+                            animationSpec = DetailExitSpring,
                             initialVelocity = initialProgressVelocity,
                         )
                     }
                     launch {
-                        // Input unlocks at visual landing, not at the spring's
-                        // mathematical end. Until this entry leaves the stack it sits
-                        // on top of the list, and a scroll that begins on its window
-                        // stays bound to the dying page for the whole gesture — so
-                        // the settle tail (progress 0.04 → 0.0005, ≈0.35s) read as
-                        // "the list won't scroll for a while after returning". Once
-                        // landed, stop both animatables (a fling offset spring can
-                        // outlive the progress spring) and let the removal below run:
-                        // the card underneath reappears in the same place with the
-                        // same pixels, so nothing on screen changes.
+                        // Wait one frame so animateTo has started before checking the
+                        // visual landing threshold; stop both animatables at that point.
+                        withFrameNanos { }
                         while (entry.progress.value > ExpandExitLandedProgress) {
                             withFrameNanos { }
                         }
@@ -567,19 +546,9 @@ class NavState {
                             )
                         }
                         launch {
-                            // Input unlocks at visual landing, not at the tween's
-                            // mathematical end — the same watcher as the expand
-                            // branch above. Until this entry leaves the stack it
-                            // sits on top of the list, and a scroll that begins on
-                            // its full-screen gesture layer stays bound to the
-                            // dying viewer for the whole gesture; a fling offset
-                            // spring running beside it can hold the entry
-                            // ≈0.6s, long past the picture's landing. The first
-                            // frame is yielded unconditionally so both animations
-                            // are actually running before either is stopped (a pop
-                            // released already past the line would otherwise stop
-                            // an idle Animatable — a no-op — and leave the offset
-                            // spring to run out on its own).
+                            // Release input at visual landing. Yield one frame so the
+                            // progress and offset animations have both started before
+                            // either animatable is stopped.
                             withFrameNanos { }
                             while (entry.progress.value > ImageExitLandedProgress) {
                                 withFrameNanos { }

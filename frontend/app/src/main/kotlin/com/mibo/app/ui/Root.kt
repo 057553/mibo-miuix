@@ -114,17 +114,10 @@ import top.yukonga.miuix.kmp.squircle.addSquircleRect
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-
-/**
- * How far a back gesture must pull before the page sits back on its card. A release from there
- * returns for good: the frame is already home, so springing the page open again reads as a bug.
- */
-private const val LandedProgress = 0.2f
 
 /** Width at which the next page is read beside the list instead of over it. */
 private const val WideLayoutMinWidthDp = 600
@@ -521,6 +514,7 @@ fun MiboPredictiveBackHandler(nav: NavState) {
         }
         return
     }
+    val previewScope = rememberCoroutineScope()
     val maxFlingSpeedPx = with(LocalDensity.current) { MiboPredictiveBackMotion.MaxFlingSpeed.toPx() }
     PredictiveBackHandler(enabled = hasPage) { events ->
         val entry = nav.stack.lastOrNull()
@@ -552,18 +546,23 @@ fun MiboPredictiveBackHandler(nav: NavState) {
         // 图片查看器已在上面摘掉手势驱动，滑页路由只跟进度、不跟轨迹。
         val trackFinger = entry.expand
         val dragTracker = if (trackFinger) PredictiveBackDragTracker() else null
-        var lastProgress = 1f
-        var moved = false
         // The page's own speed under the finger, in progress per second, estimated from
         // the last two gesture events. snapTo leaves the Animatable's velocity at zero,
         // so without this the spring that takes over on release — either way — starts
         // from rest however fast the window was already travelling: a visible catch at
         // the seam. The offset tracker cannot supply it; it measures pixels, not
         // progress.
-        var prevProgressValue = 1f
-        var prevProgressTime = -1L
         var progressVelocity = 0f
         val token = ++entry.previewGeneration
+        entry.previewReturnJob?.cancelAndJoin()
+        entry.previewReturnJob = null
+        entry.progress.stop()
+        entry.offset.stop()
+        val startProgress = entry.progress.value
+        val startOffset = entry.offset.value
+        var prevProgressValue = startProgress
+        var prevProgressTime = -1L
+        entry.exitBounds = entry.origin?.bounds
         entry.previewing = true
         entry.followFlingActive = trackFinger
         // The snapshot was recorded when the card was tapped; re-record it now so the page
@@ -571,9 +570,7 @@ fun MiboPredictiveBackHandler(nav: NavState) {
         entry.origin?.let { it.refreshKey++ }
         try {
             events.collect { event ->
-                val value = (1f - event.progress).coerceIn(0f, 1f)
-                if (value < 0.98f) moved = true
-                lastProgress = value
+                val value = startProgress * (1f - event.progress.coerceIn(0f, 1f))
                 val eventTime = event.frameTimeMillis
                 if (prevProgressTime >= 0L && eventTime - prevProgressTime in 1L..100L) {
                     val instant = (value - prevProgressValue) / (eventTime - prevProgressTime) * 1000f
@@ -583,54 +580,16 @@ fun MiboPredictiveBackHandler(nav: NavState) {
                 prevProgressTime = eventTime
                 entry.progress.snapTo(value)
                 if (dragTracker != null) {
-                    entry.offset.snapTo(dragTracker.record(event.touchX, event.touchY, event.frameTimeMillis))
+                    entry.offset.snapTo(startOffset + dragTracker.record(event.touchX, event.touchY, event.frameTimeMillis))
                 }
             }
-            val commitVelocity = dragTracker?.velocityPxPerSec(maxFlingSpeedPx) ?: Offset.Zero
-            // Released past the threshold: finish from wherever the finger left the page.
-            if (lastProgress <= 0.02f && moved && entry.offset.value == Offset.Zero && commitVelocity == Offset.Zero) {
-                nav.completePredictivePop(entry)
-            } else {
+            if (entry.previewGeneration == token && !entry.exiting && nav.stack.lastOrNull() === entry) {
+                val commitVelocity = dragTracker?.velocityPxPerSec(maxFlingSpeedPx) ?: Offset.Zero
                 nav.pop(initialVelocity = commitVelocity, initialProgressVelocity = progressVelocity)
             }
         } catch (cancelled: CancellationException) {
-            // The page has already collapsed onto its card: the system calls that a cancelled
-            // gesture, but there is nothing left to preview, so it goes instead of springing
-            // back open under the finger.
-            if (lastProgress <= LandedProgress && moved) {
-                val cancelVelocity = dragTracker?.velocityPxPerSec(maxFlingSpeedPx) ?: Offset.Zero
-                if (entry.offset.value == Offset.Zero && cancelVelocity == Offset.Zero) {
-                    nav.completePredictivePop(entry)
-                } else {
-                    nav.pop(initialVelocity = cancelVelocity, initialProgressVelocity = progressVelocity)
-                }
-                return@PredictiveBackHandler
-            }
-            // Released early: ease the page back under the finger. A card page settles on
-            // the same spring as its reveal, so the ease-back is the growth read backwards
-            // from wherever the finger left it, not a separate fixed ease.
-            withContext(NonCancellable) {
-                coroutineScope {
-                    launch {
-                        if (entry.expand) {
-                            // Same seam as the commit: the spring takes the page over at
-                            // the speed the finger left it travelling, not from rest.
-                            entry.progress.animateTo(1f, ExpandRevealSpring, initialVelocity = progressVelocity)
-                        } else {
-                            entry.progress.animateTo(1f, tween(180, easing = ExpandEasing))
-                        }
-                    }
-                    if (entry.offset.value != Offset.Zero) {
-                        launch {
-                            entry.offset.animateTo(Offset.Zero, tween(180, easing = ExpandEasing))
-                        }
-                    }
-                }
-                if (entry.previewGeneration == token && !entry.exiting) {
-                    entry.previewing = false
-                    entry.followFlingActive = false
-                    entry.exitBounds = null
-                }
+            if (entry.previewGeneration == token && !entry.exiting && nav.stack.lastOrNull() === entry) {
+                previewScope.restoreDetailPreview(entry, token, progressVelocity)
             }
             throw cancelled
         }
@@ -699,7 +658,7 @@ private fun RouteLayer(
         }
 
     // The viewer reads its own entrance curve through this; everything else is moved by the host.
-    val transition = remember(entry) {
+    val transition = remember(entry, top, belowTop) {
         RouteTransition(
             progress = progress,
             exiting = { entry.exiting || entry.previewing },
@@ -755,6 +714,7 @@ private fun ExpandLayer(
     // settles, and chasing them frame by frame is what made the returning page shake.
     val bounds = (if (exiting) entry.exitBounds else null) ?: origin.bounds ?: return
     val surface = pageContainerColor()
+    val density = LocalDensity.current.density
     val cardRadiusPx = with(LocalDensity.current) { origin.cornerRadius.toPx() }
 
     Box(
@@ -765,7 +725,7 @@ private fun ExpandLayer(
                 // page underneath is exactly what the user is returning to, and dimming it
                 // made the reveal land on a brighter screen than the one the gesture showed.
                 if (!exiting) {
-                    drawRect(Color.Black, alpha = 0.3f * progress())
+                    drawRect(Color.Black, alpha = 0.3f * progress().coerceIn(0f, 1f))
                 }
             }
     ) {
@@ -773,18 +733,20 @@ private fun ExpandLayer(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    alpha = 1f
+                    clip = false
                     val p = progress()
                     val anchor = visibleAnchor(bounds, size.width.toFloat(), size.height.toFloat())
                     when {
                         // The card is nowhere on screen (the list scrolled it away while
                         // the page was open): there is no rect to grow from or land on,
                         // so the page simply fades with progress instead of revealing.
-                        anchor == null -> alpha = p
-                        p < 1f || offset() != Offset.Zero -> {
-                            shape = RevealWindowShape(
-                                revealRect(anchor, size.width.toFloat(), size.height.toFloat(), p, offset()),
-                                cardRadiusPx * (1f - p),
-                            )
+                        anchor == null -> alpha = p.coerceIn(0f, 1f)
+                        p != 1f || offset() != Offset.Zero -> {
+                            val rawProgress = p
+                            val base = revealRect(anchor, size.width.toFloat(), size.height.toFloat(), p.coerceIn(0f, 1f), offset())
+                            val frame = glassyFrameRect(base, rawProgress, density, cardRadiusPx)
+                            shape = RevealWindowShape(frame.rect, frame.radiusPx)
                             clip = true
                         }
                         // Settled: the window is the whole screen and the page is opaque,
@@ -819,6 +781,10 @@ private fun ExpandLayer(
                         }
                     } else {
                         drawContent()
+                    }
+                    if (anchor != null && p > 0.2f) {
+                        val base = revealRect(anchor, size.width, size.height, p.coerceIn(0f, 1f), offset())
+                        drawGlassDetailEdge(glassyFrameRect(base, p, density, cardRadiusPx), p)
                     }
                 }
         ) {
