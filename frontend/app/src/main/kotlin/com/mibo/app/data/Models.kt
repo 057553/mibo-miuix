@@ -250,6 +250,11 @@ data class Pic(
     val preserveUrl: Boolean = false,
     /** 接口标记为 GIF（type=gif 或地址 .gif）：列表/详情应直接播动图。 */
     val isGif: Boolean = false,
+    /**
+     * GIF 的 mp4 版地址（接口 video 字段）：真 GIF 单张数 MB 且图床没有小尺寸动图变体，
+     * 列表/详情网格内嵌静音循环播这个（与官方一致）；点开看图与保存仍走 GIF 本体（large）。
+     */
+    val gifVideo: String = "",
 ) {
     val isLive: Boolean get() = live.isNotBlank()
     val isVideo: Boolean get() = videoUrl.isNotBlank()
@@ -374,9 +379,20 @@ private fun picOf(p: JSONObject): Pic? {
     val largeCandidate = (large?.opt("url") as? String)?.trim()?.takeIf { it.isNotBlank() }
         ?: if (pid.isNotBlank() && directUrl.isBlank()) "https://wx1.sinaimg.cn/large/$pid.jpg" else com.mibo.app.ui.toLargeSinaImageUrl(thumbUrl)
     val largeUrl = gifSinaUrl(normalizeWeiboMediaUrl(largeCandidate).ifBlank { thumbUrl }, isGifPic)
-    // GIF 的缩略图与 sti960 变体都是静态帧；gifSinaUrl 已把 large 换成真 GIF 变体，
-    // thumb 直接沿用 large，列表与详情一致播放。
-    val shownThumbUrl = if (isGifPic) largeUrl else thumbUrl
+    // GIF 内嵌播放走 mp4（video 字段），封面用 sti960 静态小图先顶上；
+    // 没有 mp4 时 thumb 沿用真 GIF 本体，保证仍能动。
+    val gifVideoUrl = if (isGifPic) {
+        val raw = p.str("video").ifBlank { p.str("videoSrc") }.ifBlank { p.str("video_hd") }
+        val normalized = if (raw.startsWith("//")) "https:$raw" else raw
+        if (normalized.substringBefore('?').endsWith(".mp4", ignoreCase = true)) normalized else ""
+    } else {
+        ""
+    }
+    val shownThumbUrl = when {
+        !isGifPic -> thumbUrl
+        gifVideoUrl.isNotBlank() -> largeUrl.replace("/large/", "/sti960/")
+        else -> largeUrl
+    }
     probePic(p, shownThumbUrl, largeUrl, isGifPic)
     if (thumbUrl.isBlank() && large == null && videoInfo == null) return null
     val liveUrl = if (videoInfo == null) liveVideoUrl(p) else ""
@@ -400,6 +416,7 @@ private fun picOf(p: JSONObject): Pic? {
         videoAltUrl = videoInfo?.altUrl.orEmpty(),
         durationSec = videoInfo?.durationSec ?: 0,
         isGif = isGifPic,
+        gifVideo = gifVideoUrl,
     )
 }
 

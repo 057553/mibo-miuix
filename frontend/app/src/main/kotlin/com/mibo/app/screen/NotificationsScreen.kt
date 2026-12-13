@@ -69,6 +69,8 @@ import com.mibo.app.ui.Route
 import com.mibo.app.ui.blurEffectsEnabled
 import com.mibo.app.ui.components.Avatar
 import com.mibo.app.ui.components.BackIconButton
+import com.mibo.app.ui.components.GlassCircleIconButton
+import com.mibo.app.ui.components.GlassCircleButton
 import com.mibo.app.ui.components.ComposerBottomSheet
 import com.mibo.app.ui.components.EmptyState
 import com.mibo.app.ui.components.ErrorState
@@ -453,12 +455,13 @@ fun NotificationsScreen(
                                 softWrap = false,
                                 modifier = Modifier.weight(1f),
                             )
-                            IconButton(
+                            GlassCircleIconButton(
+                                icon = MiuixIcons.Refresh,
+                                contentDescription = "刷新",
+                                glassLabel = "notifications_refresh_circle",
                                 onClick = { scope.launch { stateFor(currentTab).refresh() } },
                                 modifier = Modifier.testTag("notifications_refresh"),
-                            ) {
-                                Icon(MiuixIcons.Refresh, "刷新", Modifier.size(24.dp))
-                            }
+                            )
                         }
                         Box(
                             Modifier

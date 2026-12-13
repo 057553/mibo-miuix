@@ -55,6 +55,18 @@ import coil3.compose.AsyncImage
 import androidx.compose.ui.graphics.luminance
 import com.mibo.app.data.Membership
 import com.mibo.app.ui.hdrGlassEdge
+import com.mibo.app.App
+import com.mibo.app.ui.LocalBackdrop
+import com.mibo.app.ui.SystemGlassBackground
+import com.mibo.app.ui.blurEffectsEnabled
+import com.mibo.app.ui.coolBarGlassPanel
+import com.mibo.app.ui.LocalLiquidBackdrop
+import com.mibo.app.ui.liquidGlassActive
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import com.mibo.app.data.VerifiedKind
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -378,17 +390,44 @@ fun TopBarTextButton(
     enabled: Boolean = true,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val backdrop = LocalBackdrop.current
+    val isDark = scheme.background.luminance() < 0.5f
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressProgress by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
+        label = "topBarTextPressProgress",
+    )
+    val glassActive = blurEffectsEnabled() && backdrop != null
     Box(
         modifier = modifier
             .height(40.dp)
+            .graphicsLayer {
+                val scale = 1f + 0.06f * pressProgress
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(50))
-            .background(toolbarMaterialFill())
-            // 按钮框挂 HDR，横条不挂（用户定）。
-            .hdrGlassEdge(20.dp, scheme.background.luminance() < 0.5f)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
+        SystemGlassBackground(
+            cornerRadius = 20.dp,
+            isDark = isDark,
+            label = "top_bar_text_capsule",
+            fallback = if (liquidGlassActive(LocalLiquidBackdrop.current) && backdrop != null) {
+                Modifier.coolBarGlassPanel(backdrop, isDark, 20.dp, pressProgress = pressProgress)
+            } else {
+                Modifier.background(toolbarMaterialFill(), RoundedCornerShape(50))
+            },
+            modifier = Modifier.matchParentSize(),
+        )
         Text(
             text = text,
             fontSize = 14.sp,
@@ -396,6 +435,7 @@ fun TopBarTextButton(
             color = if (enabled) scheme.onBackground else scheme.onBackground.copy(alpha = 0.38f),
             maxLines = 1,
             softWrap = false,
+            modifier = Modifier.padding(horizontal = 16.dp),
         )
     }
 }
@@ -404,8 +444,90 @@ fun TopBarTextButton(
 @Composable
 private fun toolbarMaterialFill(): Color = MiuixTheme.colorScheme.surfaceContainerHigh
 
+/**
+ * 玻璃圆钮：与主页底栏圆钮同一套材质——系统玻璃开走系统玻璃，液态玻璃开走
+ * 折射面板（折射率滑杆、按压胀大同步），高透开走 Miuix 玻璃，都关回实色盘。
+ * 详情页返回/刷新用它，与顶底栏同步。
+ */
 @Composable
-fun BackIconButton(onClick: () -> Unit) {
+fun GlassCircleIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    glassLabel: String,
+    onClick: () -> Unit,
+    size: Dp = 40.dp,
+    modifier: Modifier = Modifier,
+) {
+    GlassCircleButton(glassLabel, onClick, size, modifier) {
+        Icon(icon, contentDescription, Modifier.size(24.dp), tint = MiuixTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+fun GlassCircleButton(
+    glassLabel: String,
+    onClick: () -> Unit,
+    size: Dp = 40.dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val backdrop = LocalBackdrop.current
+    val isDark = scheme.background.luminance() < 0.5f
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressProgress by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
+        label = "glassCirclePressProgress",
+    )
+    // 只在液态开时走折射面板（高透由 SystemGlassBackground 层承担）；
+    // 两套都关保持原实色盘，不变成 Miuix 玻璃。
+    val background = if (liquidGlassActive(LocalLiquidBackdrop.current) && backdrop != null) {
+        Modifier.coolBarGlassPanel(backdrop, isDark, size / 2, pressProgress = pressProgress)
+    } else {
+        Modifier.background(
+            scheme.surfaceContainer.copy(alpha = App.settings.barGlassAlpha),
+            CircleShape,
+        )
+    }
+    Box(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer {
+                val scale = 1f + 0.12f * pressProgress
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        SystemGlassBackground(
+            cornerRadius = size / 2,
+            isDark = isDark,
+            label = glassLabel,
+            fallback = background,
+            modifier = Modifier.matchParentSize(),
+        )
+        content()
+    }
+}
+
+@Composable
+fun BackIconButton(onClick: () -> Unit, glassLabel: String? = null) {
+    // 液态或高透任一开时全 app 返回键走玻璃圆钮同步；都关时保持原实色盘
+    // （Miuix 玻璃小圆盘真机发黑，见下方注释，不回退到它）。
+    if (glassLabel != null || liquidGlassActive(LocalLiquidBackdrop.current) ||
+        App.settings.systemGlassExperimental
+    ) {
+        GlassCircleIconButton(MiuixIcons.Back, "返回", glassLabel ?: "back_circle", onClick)
+        return
+    }
     // 不用柔光玻璃：40dp 小圆盘在真机上会渲成近黑实心盘，图标又随主题走深色，
     // 压在浅色内容上发黑发闷（2026-12-10 用户截图点名）。改走确定性的浅磨砂盘：
     // 与文字钮同一份底色（surfaceContainerHigh）降到 75% 不透明 + 细描边，

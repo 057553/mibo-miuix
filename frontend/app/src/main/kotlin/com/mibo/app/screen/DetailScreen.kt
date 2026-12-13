@@ -117,6 +117,10 @@ import com.mibo.app.ui.reportTopBarBottom
 import com.mibo.app.ui.MiboIcons
 import com.mibo.app.ui.components.Avatar
 import com.mibo.app.ui.components.BackIconButton
+import com.mibo.app.ui.components.GlassCircleIconButton
+import com.mibo.app.ui.SystemGlassBackground
+import com.mibo.app.ui.coolBarGlassPanel
+import com.mibo.app.ui.observePress
 import com.mibo.app.ui.components.ComposerBottomSheet
 import com.mibo.app.ui.components.ConfirmDialog
 import com.mibo.app.ui.components.ErrorState
@@ -146,10 +150,6 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
 import com.mibo.app.ui.LocalLiquidBackdrop
-import top.yukonga.miuix.kmp.glass.glassPanel
-import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
-import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Copy
 import top.yukonga.miuix.kmp.icon.extended.Delete
@@ -714,18 +714,19 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
                         title = "微博正文",
                         modifier = Modifier.reportTopBarBottom(topBarBounds),
                         color = Color.Transparent,
-                        navigationIcon = { BackIconButton { nav.pop() } },
+                        navigationIcon = { BackIconButton(onClick = { nav.pop() }, glassLabel = "detail_back_circle") },
                         actions = {
-                            IconButton(
+                            GlassCircleIconButton(
+                                icon = MiuixIcons.Refresh,
+                                contentDescription = "刷新",
+                                glassLabel = "detail_refresh_circle",
                                 onClick = {
                                     scope.launch {
                                         status = runCatching { App.repo.detail(id, force = true) }.getOrNull()
                                         loadComments(true, force = true)
                                     }
                                 },
-                            ) {
-                                Icon(MiuixIcons.Refresh, "刷新", Modifier.size(24.dp))
-                            }
+                            )
                         },
                     )
                 }
@@ -1969,32 +1970,49 @@ private fun DetailFloatingToolbar(
     val blur = blurEffectsEnabled()
     val glassActive = blur && backdrop != null
     val isDark = scheme.background.luminance() < 0.5f
+    // 与主页底栏同步：系统玻璃开走系统玻璃，液态开走折射面板（coolBarGlassPanel
+    // 内部分流，折射率滑杆生效），高透开走 Miuix 玻璃；按压整条胀大同主页。
+    var pressed by remember { mutableStateOf(false) }
+    val pressProgress by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
+        label = "detailToolbarPressProgress",
+    )
     Box(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
     ) {
-        Box {
-            if (glassActive) {
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .glassPanel(
-                            backdrop = backdrop,
-                            shape = GlassShape(DetailToolbarHeight / 2),
-                            style = GlassDefaults.style(isDark),
-                            alpha = App.settings.barGlassAlpha,
-                            material = hyperGlassMaterial(isDark),
-                            stroke = GlassEdgeStrokes.forTheme(isDark),
-                            shadow = null,
-                            shading = false,
-                        ),
-                )
-            }
+        Box(
+            Modifier
+                .observePress { pressed = it }
+                .graphicsLayer {
+                    val scale = 1f + 0.04f * pressProgress
+                    scaleX = scale
+                    scaleY = scale
+                },
+        ) {
+            SystemGlassBackground(
+                cornerRadius = DetailToolbarHeight / 2,
+                isDark = isDark,
+                label = "detail_bottom_capsule",
+                fallback = if (glassActive && backdrop != null) {
+                    Modifier.coolBarGlassPanel(
+                        backdrop, isDark, DetailToolbarHeight / 2,
+                        pressProgress = pressProgress,
+                    )
+                } else {
+                    Modifier.background(
+                        scheme.surfaceContainer.copy(alpha = App.settings.barGlassAlpha),
+                        RoundedCornerShape(DetailToolbarHeight / 2),
+                    )
+                },
+                modifier = Modifier.matchParentSize(),
+            )
             FloatingToolbar(
-                color = if (glassActive) Color.Transparent else scheme.surfaceContainer,
+                color = Color.Transparent,
                 cornerRadius = DetailToolbarHeight / 2,
                 outSidePadding = PaddingValues(0.dp),
-                shadowElevation = if (glassActive) 0.dp else 4.dp,
+                shadowElevation = 0.dp,
             ) {
                 Row(
                     modifier = Modifier

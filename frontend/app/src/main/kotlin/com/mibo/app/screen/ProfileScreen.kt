@@ -106,6 +106,10 @@ import com.mibo.app.ui.NavState
 import com.mibo.app.ui.AppBarSurface
 import com.mibo.app.ui.hdrGlassEdge
 import com.mibo.app.ui.blurEffectsEnabled
+import com.mibo.app.ui.LocalLiquidBackdrop
+import com.mibo.app.ui.SystemGlassBackground
+import com.mibo.app.ui.coolBarGlassPanel
+import com.mibo.app.ui.liquidGlassActive
 import com.mibo.app.ui.isDarkTheme
 import com.mibo.app.ui.layerBackdropIf
 import com.mibo.app.ui.PinnedBarDensity
@@ -120,6 +124,8 @@ import com.mibo.app.ui.Route
 import com.mibo.app.ui.expandOrigin
 import com.mibo.app.ui.components.Avatar
 import com.mibo.app.ui.components.BackIconButton
+import com.mibo.app.ui.components.GlassCircleIconButton
+import com.mibo.app.ui.components.GlassCircleButton
 import com.mibo.app.ui.components.ConfirmDialog
 import com.mibo.app.ui.components.EmptyState
 import com.mibo.app.ui.components.ErrorState
@@ -464,7 +470,8 @@ private fun ProfileMoreAction(
     }
 
     Box {
-        IconButton(
+        GlassCircleButton(
+            glassLabel = "profile_more_circle",
             onClick = { expanded = true },
             modifier = Modifier.testTag("profile_more"),
         ) {
@@ -653,23 +660,13 @@ private fun ProfileMoreAction(
 @Composable
 private fun ProfileSearchAction(uid: String, nav: NavState) {
     if (uid.isBlank()) return
-    val scheme = MiuixTheme.colorScheme
-    val onClick = { nav.push(Route.ProfileSearch(uid)) }
-    Box(
-        modifier = Modifier
-            .padding(end = 8.dp)
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(scheme.surfaceContainerHigh.copy(alpha = 0.75f))
-            .border(1.dp, scheme.outline.copy(alpha = 0.35f), CircleShape)
-            .hdrGlassEdge(20.dp, scheme.background.luminance() < 0.5f)
-            .clickable(onClick = onClick)
-            .semantics { contentDescription = "搜索TA的微博" }
-            .testTag("profile_search"),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(MiuixIcons.Search, "搜索", Modifier.size(24.dp), tint = scheme.onSurface)
-    }
+    GlassCircleIconButton(
+        icon = MiuixIcons.Search,
+        contentDescription = "搜索TA的微博",
+        glassLabel = "profile_search_circle",
+        onClick = { nav.push(Route.ProfileSearch(uid)) },
+        modifier = Modifier.padding(end = 8.dp).testTag("profile_search"),
+    )
 }
 
 /** 网页版举报入口：`type=3` 是举报用户，`url` 指向他的主页。 */
@@ -1457,6 +1454,8 @@ private fun FollowCapsule(text: String, onClick: () -> Unit, modifier: Modifier 
     val capsuleShape = remember { RoundedCornerShape(50) }
     val fillCenter = if (isDark) scheme.surfaceContainerHigh else scheme.surfaceContainer
     val fillEdge = if (isDark) scheme.surfaceContainer else scheme.surfaceContainerHigh
+    val backdrop = LocalBackdrop.current
+    val liquid = liquidGlassActive(LocalLiquidBackdrop.current)
     Box(
         modifier = modifier
             .height(36.dp)
@@ -1466,35 +1465,46 @@ private fun FollowCapsule(text: String, onClick: () -> Unit, modifier: Modifier 
                 scaleY = scale
             }
             .clip(capsuleShape)
-            .drawBehind {
-                drawRect(
-                    Brush.radialGradient(
-                        colorStops = arrayOf(
-                            0f to lerp(fillCenter, Color.White, brighten).copy(alpha = 0.85f),
-                            0.75f to lerp(fillEdge, Color.White, brighten).copy(alpha = 0.85f),
-                        ),
-                        center = center,
-                        radius = size.maxDimension / 2f,
-                    ),
-                )
-            }
-            // 原 materialShadowEdge 的材质描边改为普通 1dp 描边近似。
-            .border(1.dp, scheme.outline.copy(alpha = 0.5f), capsuleShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
                 onClick = onClick,
-            )
-            .padding(horizontal = 16.dp),
+            ),
         contentAlignment = Alignment.Center,
     ) {
+        // 液态开走折射、高透开走系统玻璃、都关保持原径向填充+描边，参数不变。
+        SystemGlassBackground(
+            cornerRadius = 18.dp,
+            isDark = isDark,
+            label = "follow_capsule",
+            fallback = if (liquid && backdrop != null) {
+                Modifier.coolBarGlassPanel(backdrop, isDark, 18.dp, pressProgress = press)
+            } else {
+                Modifier
+                    .drawBehind {
+                        drawRect(
+                            Brush.radialGradient(
+                                colorStops = arrayOf(
+                                    0f to lerp(fillCenter, Color.White, brighten).copy(alpha = 0.85f),
+                                    0.75f to lerp(fillEdge, Color.White, brighten).copy(alpha = 0.85f),
+                                ),
+                                center = center,
+                                radius = size.maxDimension / 2f,
+                            ),
+                        )
+                    }
+                    .border(1.dp, scheme.outline.copy(alpha = 0.5f), capsuleShape)
+            },
+            modifier = Modifier.matchParentSize(),
+        )
         Text(
             text,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             color = lerp(scheme.onBackground, Color.White, 0.15f * press),
             maxLines = 1,
+            modifier = Modifier.padding(horizontal = 16.dp),
         )
     }
 }

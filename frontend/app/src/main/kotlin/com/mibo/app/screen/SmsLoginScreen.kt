@@ -45,6 +45,8 @@ import com.mibo.app.ui.NavState
 import com.mibo.app.ui.PinnedBarDensity
 import com.mibo.app.ui.Route
 import com.mibo.app.ui.components.BackIconButton
+import com.mibo.app.ui.components.GlassCircleIconButton
+import com.mibo.app.ui.components.GlassCircleButton
 import com.mibo.app.ui.components.WeiboWebView
 import com.mibo.app.ui.components.extractWebViewFallbackUrl
 import com.mibo.app.ui.pageContainerColor
@@ -310,12 +312,13 @@ fun SmsLoginScreen(nav: NavState, addAccount: Boolean, relogin: String? = null) 
                     },
                     actions = {
                         if (stage is ClientAuthStage.WebVerify) {
-                            IconButton(
+                            GlassCircleIconButton(
+                                icon = MiuixIcons.Refresh,
+                                contentDescription = "刷新验证页",
+                                glassLabel = "web_verify_reload_circle",
                                 onClick = { webVerifyReload?.invoke() },
                                 modifier = Modifier.testTag("web_verify_reload"),
-                            ) {
-                                Icon(MiuixIcons.Refresh, "刷新验证页", Modifier.size(22.dp))
-                            }
+                            )
                         }
                     },
                 )

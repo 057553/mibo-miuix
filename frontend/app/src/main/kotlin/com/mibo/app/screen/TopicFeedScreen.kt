@@ -62,6 +62,8 @@ import com.mibo.app.ui.PinnedBarDensity
 import com.mibo.app.ui.Route
 import com.mibo.app.ui.blurEffectsEnabled
 import com.mibo.app.ui.components.BackIconButton
+import com.mibo.app.ui.components.GlassCircleIconButton
+import com.mibo.app.ui.components.GlassCircleButton
 import com.mibo.app.ui.components.EmptyState
 import com.mibo.app.ui.components.ErrorState
 import com.mibo.app.ui.components.FullPageRefreshTexts
@@ -292,12 +294,13 @@ fun TopicFeedScreen(nav: NavState, topic: String) {
                                 modifier = Modifier.weight(1f),
                             )
                             Box {
-                                IconButton(
+                                GlassCircleIconButton(
+                                    icon = MiuixIcons.GridView,
+                                    contentDescription = "全部分类",
+                                    glassLabel = "topic_filter_circle",
                                     onClick = { filterMenuOpen = true },
                                     modifier = Modifier.testTag("topic_filter_menu"),
-                                ) {
-                                    Icon(MiuixIcons.GridView, "全部分类", Modifier.size(22.dp))
-                                }
+                                )
                                 TopicFilterMenu(
                                     channels = channels,
                                     currentChannel = channels[pagerState.currentPage],

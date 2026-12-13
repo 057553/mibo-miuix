@@ -225,6 +225,10 @@ import com.mibo.app.ui.components.liveMediaCacheFile
 import com.mibo.app.ui.components.originalSize
 import com.mibo.app.ui.components.rememberImageSaveState
 import com.mibo.app.ui.hyperGlassMaterial
+import com.mibo.app.ui.SystemGlassBackground
+import com.mibo.app.ui.coolBarGlassPanel
+import com.mibo.app.ui.LocalLiquidBackdrop
+import com.mibo.app.ui.liquidGlassActive
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.DropdownItem
@@ -409,7 +413,11 @@ private fun MediaMaterialPill(
     val backdrop = LocalBackdrop.current
     val glassActive = blurEffectsEnabled() && backdrop != null
     val materialModifier = if (blurEffectsEnabled() && backdrop != null) {
-        val glass = Modifier.glassPanel(
+        // 液态开走折射面板（按压/折射率同步），高透由下方 SystemGlassBackground 层承担，
+        // 两套都关保持原 Miuix 玻璃参数不变。
+        val glass = if (liquidGlassActive(LocalLiquidBackdrop.current)) {
+            Modifier.coolBarGlassPanel(backdrop, isDark, 50.dp, pressProgress = pressProgress)
+        } else Modifier.glassPanel(
             backdrop = backdrop,
             shape = GlassShape(50.dp),
             style = GlassDefaults.style(isDark),
@@ -448,10 +456,16 @@ private fun MediaMaterialPill(
                         Modifier
                     },
                 )
-                .then(materialModifier)
                 .then(clickableModifier),
             contentAlignment = Alignment.Center,
         ) {
+            SystemGlassBackground(
+                cornerRadius = 50.dp,
+                isDark = isDark,
+                label = "media_pill",
+                fallback = materialModifier,
+                modifier = Modifier.matchParentSize(),
+            )
             Box(
                 modifier = Modifier
                     .height(height)
@@ -2717,12 +2731,12 @@ private fun PlayerIconButton(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    Box(
-        modifier = modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+    // 与看图页圆钮同一套玻璃材质（液态/高透跟随），不再是裸图标。
+    MediaMaterialPill(
+        modifier = modifier.size(40.dp),
+        height = 40.dp,
+        horizontalPadding = 0.dp,
+        onClick = onClick,
     ) {
         content()
     }

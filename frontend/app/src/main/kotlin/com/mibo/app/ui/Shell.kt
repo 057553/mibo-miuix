@@ -151,6 +151,7 @@ import com.mibo.app.screen.searchResultsItems
 import com.mibo.app.screen.NearbyCityPickerDialog
 import com.mibo.app.ui.components.Avatar
 import com.mibo.app.ui.components.BackIconButton
+import com.mibo.app.ui.components.GlassCircleIconButton
 import com.mibo.app.ui.components.LoadingState
 import com.mibo.app.ui.components.ProfileEditDialog
 import com.mibo.app.ui.components.navBottomPadding
@@ -1776,21 +1777,13 @@ private fun FeedTitleRow(
                     ) {
                         BackIconButton(onClick = onSearchCancel)
                         Spacer(Modifier.weight(1f))
-                        Box(
-                            Modifier
-                                .size(SearchFilterChipHeight)
-                                .clip(CircleShape)
-                                .background(scheme.surfaceContainer)
-                                .clickable(role = Role.Button, onClick = onFilterMenuOpen),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                MiuixIcons.GridView,
-                                contentDescription = "筛选菜单",
-                                modifier = Modifier.size(20.dp),
-                                tint = scheme.onSurface,
-                            )
-                        }
+                        GlassCircleIconButton(
+                            icon = MiuixIcons.GridView,
+                            contentDescription = "筛选菜单",
+                            glassLabel = "search_filter_circle",
+                            onClick = onFilterMenuOpen,
+                            size = SearchFilterChipHeight,
+                        )
                     }
                 } else if (searchExpanded) {
                     Row(
@@ -2652,7 +2645,7 @@ fun FloatingBottomBar(
  * 不消费任何事件——子级 combinedClickable 与 bottomBarSwipeSelect 横滑
  * 照常结算。多指时等所有手指抬起才报松开；手势取消走 finally 复位。
  */
-private fun Modifier.observePress(onPressedChange: (Boolean) -> Unit): Modifier =
+internal fun Modifier.observePress(onPressedChange: (Boolean) -> Unit): Modifier =
     pointerInput(Unit) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)

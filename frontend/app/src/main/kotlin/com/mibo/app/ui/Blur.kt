@@ -232,9 +232,9 @@ fun AppBarSurface(
     // 玻璃/雾面只覆盖状态栏分割线以下（用户截图橙线定）：材质层顶部让出
     // statusBars inset，状态栏区域保持透明不模糊；内容布局不变。
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    if (systemGlassLabel != null && App.settings.systemGlassExperimental &&
-        SystemGlassProbe.methodsPresent()
-    ) {
+    // 高透（系统柔光玻璃）全 app 接入：调用方没给标签也走系统玻璃，
+    // 与液态互斥由设置层保证；都关时落到下面原 Miuix 分支，行为原样。
+    if (App.settings.systemGlassExperimental && SystemGlassProbe.methodsPresent()) {
         // 详情顶栏与底栏统一：系统玻璃同参数下发，滚动雾面 alpha 仍乘整层，
         // 标题/按钮在上层不跟着淡；开关关走下面 Miuix 分支。
         val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
@@ -244,7 +244,7 @@ fun AppBarSurface(
             SystemGlassBackground(
                 cornerRadius = cornerRadius,
                 isDark = isDark,
-                label = systemGlassLabel,
+                label = systemGlassLabel ?: "app_bar_surface",
                 fallback = Modifier.background(
                     containerColor.copy(alpha = App.settings.barGlassAlpha),
                     RoundedCornerShape(cornerRadius),
@@ -411,29 +411,20 @@ fun GlassToastPill(text: String, modifier: Modifier = Modifier) {
     val backdrop = LocalBackdrop.current
     val glassActive = blurEffectsEnabled() && backdrop != null
     val isDark = scheme.background.luminance() < 0.5f
-    Box(
-        modifier = modifier
-            .then(
-                if (glassActive) {
-                    Modifier.glassPanel(
-                        backdrop = backdrop,
-                        shape = GlassShape(50.dp),
-                        style = GlassDefaults.style(isDark),
-                        alpha = App.settings.barGlassAlpha,
-                        material = hyperGlassMaterial(isDark),
-                        stroke = GlassEdgeStrokes.forTheme(isDark),
-                        shadow = null,
-                        shading = false,
-                    )
-                } else {
-                    Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(scheme.surfaceContainer)
-                },
-            )
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        SystemGlassBackground(
+            cornerRadius = 50.dp,
+            isDark = isDark,
+            label = "toast_pill",
+            fallback = if (glassActive && backdrop != null) {
+                Modifier.coolBarGlassPanel(backdrop, isDark, 50.dp)
+            } else {
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(scheme.surfaceContainer)
+            },
+            modifier = Modifier.matchParentSize(),
+        )
         Text(
             text = text,
             color = scheme.onSurface,
@@ -441,6 +432,7 @@ fun GlassToastPill(text: String, modifier: Modifier = Modifier) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
         )
     }
 }

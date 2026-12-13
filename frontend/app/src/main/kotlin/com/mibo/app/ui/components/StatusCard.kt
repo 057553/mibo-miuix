@@ -123,6 +123,19 @@ import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.sync.Semaphore
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 
 /** 去掉外框后补在列表 12dp 内边距上的横向留白，合计 16dp，与顶栏按钮外框对齐。 */
 
@@ -921,6 +934,100 @@ private fun gifAwareModel(pic: Pic, url: String): Any {
     }
 }
 
+
+/**
+ * GIF 内嵌播放池：真 GIF 单张数 MB 且图床无小尺寸动图变体，列表/网格改播接口
+ * video 字段的 mp4（与官方一致，体积小一个量级）。并发上限 9（一个九宫格全播），
+ * 超出的格子先停在静态封面，前面格子离屏释放后自动补位；离屏即释放播放器。
+ * 点开看图与保存仍走 GIF 本体，不受影响。
+ */
+private object GifPlayerPool {
+    val semaphore = Semaphore(9)
+}
+
+@Composable
+private fun GifMp4Cell(pic: Pic, coverUrl: String, isLong: Boolean) {
+    val context = LocalContext.current
+    var acquired by remember(pic.gifVideo) { mutableStateOf(false) }
+    var failed by remember(pic.gifVideo) { mutableStateOf(false) }
+    var ready by remember(pic.gifVideo) { mutableStateOf(false) }
+    LaunchedEffect(pic.gifVideo) {
+        GifPlayerPool.semaphore.acquire()
+        acquired = true
+        try {
+            awaitCancellation()
+        } finally {
+            GifPlayerPool.semaphore.release()
+        }
+    }
+    val player = remember(acquired, failed, pic.gifVideo) {
+        if (!acquired || failed) {
+            null
+        } else {
+            ExoPlayer.Builder(context).build().apply {
+                volume = 0f
+                repeatMode = Player.REPEAT_MODE_ALL
+                playWhenReady = true
+                setMediaItem(MediaItem.fromUri(pic.gifVideo))
+                addListener(object : Player.Listener {
+                    override fun onRenderedFirstFrame() {
+                        ready = true
+                    }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        failed = true
+                    }
+                })
+                prepare()
+            }
+        }
+    }
+    DisposableEffect(player) {
+        onDispose { player?.release() }
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, player) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> player?.pause()
+                Lifecycle.Event.ON_RESUME -> player?.play()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    Box(Modifier.fillMaxSize()) {
+        // 静态封面先顶上（sti960 小图），mp4 首帧出来后盖住它；播失败就停在封面。
+        AsyncImage(
+            model = coverUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = if (isLong) Alignment.TopCenter else Alignment.Center,
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (player != null && !failed) {
+            AndroidView(
+                factory = { ctx ->
+                    (android.view.LayoutInflater.from(ctx)
+                        .inflate(com.mibo.app.R.layout.live_player_view, null) as PlayerView).apply {
+                        useController = false
+                        controllerAutoShow = false
+                        setControllerShowTimeoutMs(0)
+                        setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                        hideController()
+                        setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        this.player = player
+                    }
+                },
+                update = { view -> if (view.player !== player) view.player = player },
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (ready) 1f else 0f },
+            )
+        }
+    }
+}
+
 @Composable
 fun ImageGrid(
     pics: List<Pic>,
@@ -973,7 +1080,9 @@ fun ImageGrid(
                     },
                 ),
         ) {
-            AsyncImage(
+            if (pic.isGif && pic.gifVideo.isNotBlank()) {
+                GifMp4Cell(pic, pic.thumb.ifBlank { pic.large }, isLong)
+            } else AsyncImage(
                 model = gifAwareModel(pic, pic.large),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
@@ -1054,7 +1163,9 @@ fun ImageGrid(
                                     },
                                 ),
                         ) {
-                            AsyncImage(
+                            if (pic.isGif && pic.gifVideo.isNotBlank()) {
+                                GifMp4Cell(pic, shown, isLong)
+                            } else AsyncImage(
                                 model = gifAwareModel(pic, shown),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,

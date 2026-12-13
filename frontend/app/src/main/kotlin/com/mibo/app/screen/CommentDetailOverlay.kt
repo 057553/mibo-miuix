@@ -72,6 +72,8 @@ import com.mibo.app.ui.components.navBottomPadding
 import com.mibo.app.ui.layerBackdropIf
 import com.mibo.app.ui.listScrollAlpha
 import com.mibo.app.ui.components.MiboRefreshSpinner
+import com.mibo.app.ui.components.GlassCircleIconButton
+import com.mibo.app.ui.components.GlassCircleButton
 import com.mibo.app.ui.pageContainerColor
 import com.mibo.app.ui.pinnedHeight
 import kotlinx.coroutines.CancellationException
@@ -606,12 +608,13 @@ private fun CommentDetailSheetContent(
                         title = "评论详情",
                         color = Color.Transparent,
                         actions = {
-                            IconButton(
+                            GlassCircleIconButton(
+                                icon = MiuixIcons.Close,
+                                contentDescription = "关闭",
+                                glassLabel = "comment_detail_close_circle",
                                 onClick = onClose,
                                 modifier = Modifier.testTag("comment_detail_close"),
-                            ) {
-                                Icon(MiuixIcons.Close, "关闭", Modifier.size(22.dp))
-                            }
+                            )
                         },
                     )
                 }

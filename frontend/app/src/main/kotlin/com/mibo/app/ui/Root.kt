@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.mibo.app.App
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
 import com.mibo.app.data.Pic
 import com.mibo.app.data.StatusMemory
 import com.mibo.app.data.normalizeWeiboMediaUrl
@@ -298,6 +300,11 @@ fun MiboRoot(nav: NavState) {
     // 玻璃菜单要有一层能采样的底：把整摞路由录进 backdrop，菜单浮在上面做模糊和外发光。
     // 录制节点和读 backdrop 的节点必须是兄弟，否则菜单会把自己模糊过的样子再采一遍。
     val rootBackdrop = rememberLayerBackdrop()
+    // 液态玻璃全 app 接入：根节点统一录制 Kyant backdrop 并下发，各页顶栏/胶囊/圆钮
+    // 都能采样折射；主页与详情内层自有提供会覆盖它，参数与行为不变。
+    // 只在液态开关开时录制，高透与都关时零开销、行为原样。
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val blur = blurEffectsEnabled()
     // 缩略图把自己的屏幕位置登记在这里，看图页才能从被点的那张长出来、再缩回去。
     val imageOrigins = remember { ImageOrigins() }
@@ -308,6 +315,7 @@ fun MiboRoot(nav: NavState) {
     // 顶栏和底栏在各自的节点里钉密度（见 [PinnedBarDensity]），页面内容跟随系统「显示大小」。
     // 以前这里把整棵树都钉在 360dp 短边，结果正文字号也跟着缩了一档。
     CompositionLocalProvider(
+        LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         LocalLinkHandler provides linkHandler,
         LocalImageSaver provides imageSaver,
         LocalImageOrigins provides imageOrigins,
@@ -320,7 +328,10 @@ fun MiboRoot(nav: NavState) {
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0),
             popupHost = {
-                CompositionLocalProvider(LocalBackdrop provides if (blur) rootBackdrop else null) {
+                CompositionLocalProvider(
+                    LocalBackdrop provides if (blur) rootBackdrop else null,
+                    LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
+                ) {
                     MiuixPopupHost()
                 }
             },
@@ -337,6 +348,7 @@ fun MiboRoot(nav: NavState) {
                 Modifier
                     .fillMaxSize()
                     .layerBackdropIf(blur, rootBackdrop)
+                    .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
             ) {
                 // 每页都按屏幕超级椭圆裁角，裁掉的那一圈是透明的。窗口占满屏幕时它正好落在屏幕
                 // 之外，看不见；下拉通知中心、控制中心会让窗口整块下沉缩小，那一圈就翻到屏幕里
