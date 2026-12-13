@@ -769,7 +769,7 @@ class Repo(private val context: Context, private val store: Store) {
 
     /** 切换到已保存账号：客户端登录保留 gsid 以支持无感续签，网页登录保留 cookie 会话。 */
     fun switchAccount(account: Account) {
-        resetAccountCaches(clearGroupTabs = true)
+        resetAccountCaches()
         App.settings.applyLocalMode(false)
         if (account.gsid.isNotBlank()) {
             store.saveClientSession(
@@ -784,13 +784,15 @@ class Repo(private val context: Context, private val store: Store) {
             store.saveSession(account.cookie, account.uid)
         }
         session = store.session()
+        App.settings.loadFeedSelectionsFor(account.uid)
     }
 
     fun logout() {
-        resetAccountCaches(clearGroupTabs = true, clearSnapshotsAndScrolls = true)
+        resetAccountCaches(clearSnapshotsAndScrolls = true)
         ClientLogin.resetValidator()
         store.clearSession()
         session = null
+        App.settings.loadFeedSelectionsFor("")
     }
 
     /**
@@ -801,7 +803,6 @@ class Repo(private val context: Context, private val store: Store) {
      * 各自上次的列表与位置，只有主动退出登录才全部清掉。
      */
     private fun resetAccountCaches(
-        clearGroupTabs: Boolean,
         clearSnapshotsAndScrolls: Boolean = false,
     ) {
         App.cache.clear()
@@ -811,7 +812,7 @@ class Repo(private val context: Context, private val store: Store) {
         } else {
             App.settings.clearLegacyFeedScrolls()
         }
-        if (clearGroupTabs) App.settings.clearGroupFeedTabs()
+        App.onAccountSwitched()
         cachedFollowGroups = emptyList()
         cachedFollowGroupsAt = 0L
         cachedCircleGroupId = null
@@ -865,10 +866,11 @@ class Repo(private val context: Context, private val store: Store) {
         val cfg = configFor(cookie, force = true)
         if (!cfg.loggedIn || cfg.uid.isBlank()) return null
         val user = runCatching { profileFor(cookie, cfg.uid, force = true) }.getOrNull()
-        resetAccountCaches(clearGroupTabs = true)
+        resetAccountCaches()
         App.settings.applyLocalMode(false)
         store.saveSession(cookie, cfg.uid, cookies)
         session = store.session()
+        App.settings.loadFeedSelectionsFor(session?.uid.orEmpty())
         cachedConfig = cfg
         configCookie = cookie
         cachedConfigAt = System.currentTimeMillis()
@@ -1080,7 +1082,7 @@ class Repo(private val context: Context, private val store: Store) {
         val user = containerUser
             ?: desktopUser
             ?: runCatching { profileFor(effectiveCookie, uid, force = true) }.getOrNull()
-        resetAccountCaches(clearGroupTabs = true)
+        resetAccountCaches()
         App.settings.applyLocalMode(false)
         val now = System.currentTimeMillis()
         store.saveClientSession(
@@ -1093,6 +1095,7 @@ class Repo(private val context: Context, private val store: Store) {
             gsidAt = now,
         )
         session = store.session()
+        App.settings.loadFeedSelectionsFor(session?.uid.orEmpty())
         cachedConfig = cfg
         configCookie = effectiveCookie
         cachedConfigAt = now

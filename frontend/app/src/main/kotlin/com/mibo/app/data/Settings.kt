@@ -247,28 +247,31 @@ class Settings(context: Context) {
         private set
 
     /** 自定义微博页左侧栏浏览内容（默认好友圈，可设为隐藏、内置流或某个关注分组）。 */
-    var feedLeftTab by mutableStateOf(loadFeedSelection("feed_left", FeedTabItem.Circle))
+    var feedLeftTab by mutableStateOf(loadFeedSelection("feed_left", FeedTabItem.Circle, ""))
         private set
 
     /** 自定义微博页中间栏浏览内容（默认关注，不可设为隐藏）。 */
-    var feedCenterTab by mutableStateOf(loadFeedSelection("feed_center", FeedTabItem.Follow))
+    var feedCenterTab by mutableStateOf(loadFeedSelection("feed_center", FeedTabItem.Follow, ""))
         private set
 
     /** 自定义微博页右侧栏浏览内容（默认推荐，可设为隐藏、内置流或某个关注分组）。 */
-    var feedRightTab by mutableStateOf(loadFeedSelection("feed_right", FeedTabItem.Recommend))
+    var feedRightTab by mutableStateOf(loadFeedSelection("feed_right", FeedTabItem.Recommend, ""))
         private set
 
     /** 顶栏最左栏（五栏布局的第 1 格）：默认隐藏，不启用时顶栏与三栏时代完全一样。 */
-    var feedFarLeftTab by mutableStateOf(loadFeedSelection("feed_far_left", FeedTabItem.None))
+    var feedFarLeftTab by mutableStateOf(loadFeedSelection("feed_far_left", FeedTabItem.None, ""))
         private set
 
     /** 顶栏最右栏（五栏布局的第 5 格）：默认隐藏，口径同最左栏。 */
-    var feedFarRightTab by mutableStateOf(loadFeedSelection("feed_far_right", FeedTabItem.None))
+    var feedFarRightTab by mutableStateOf(loadFeedSelection("feed_far_right", FeedTabItem.None, ""))
         private set
 
     /** 记录当前停留的微博页栏标识（例如 "left_circle", "follow", "right_recommend"）。 */
     var feedTabKey by mutableStateOf(sp.getString("feed_tab_key", "follow").orEmpty())
         private set
+
+    /** 当前分栏选择归属的账号 uid；空串为未登录/旧版全局档。分栏（含关注分组）按账号存取。 */
+    private var feedAccountUid: String = ""
 
     /**
      * 「本地关注」固定用这个账号的 cookie 取数；空串表示跟随当前登录账号。
@@ -580,36 +583,88 @@ class Settings(context: Context) {
     }
 
     /**
-     * 换账号 / 退出登录时把各栏内容复位。关注分组是账号里的数据，gid 换了账号就不存在，
-     * 留着只会让首页出现一条打不开的空栏（中间栏不可隐藏，还会顶掉「关注」）。
+     * 切到 [uid] 账号的分栏选择：先把当前选择存回旧账号，再载入新账号自己存的那份，
+     * 切回来原样恢复（此前切号直接把分组栏覆写成默认流，浏览设置就此丢失）。
+     * 新账号从没存过时以旧版全局档为底：第一个账号认领全局档（含分组），
+     * 之后其他账号只继承非分组项，分组退回各栏默认，免得串到别人的 gid。
+     * uid 为空串（退出登录/纯本地）载入全局档且分组只在内存里退回默认，不覆写存档。
      */
-    fun clearGroupFeedTabs() {
-        if (feedLeftTab.isGroup) applyFeedLeftTab(FeedTabSelection(FeedTabItem.Circle))
-        if (feedCenterTab.isGroup) applyFeedCenterTab(FeedTabSelection(FeedTabItem.Follow))
-        if (feedRightTab.isGroup) applyFeedRightTab(FeedTabSelection(FeedTabItem.Recommend))
-        // 两格新增栏是可选栏：分组失效时直接退回隐藏，不顶替成内置流。
-        if (feedFarLeftTab.isGroup) applyFeedFarLeftTab(FeedTabSelection(FeedTabItem.None))
-        if (feedFarRightTab.isGroup) applyFeedFarRightTab(FeedTabSelection(FeedTabItem.None))
-        // 栏标识形如 "center_group_5012345"：带上位置前缀，用 contains 才兜得住。
-        if (feedTabKey.isEmpty() || feedTabKey.contains(GroupKeyMarker)) {
-            applyFeedTabKey(FeedTabItem.Follow.key)
+    fun loadFeedSelectionsFor(uid: String) {
+        if (uid == feedAccountUid) return
+        if (feedAccountUid.isNotBlank()) saveAllFeedSelections(feedAccountUid)
+        feedAccountUid = uid
+        val claimLegacy = uid.isNotBlank() &&
+            sp.getString("feed_scoped_owner", null).isNullOrBlank()
+        if (claimLegacy) sp.edit().putString("feed_scoped_owner", uid).apply()
+        feedFarLeftTab = loadScopedFeedSelection("feed_far_left", FeedTabItem.None, uid, claimLegacy)
+        feedLeftTab = loadScopedFeedSelection("feed_left", FeedTabItem.Circle, uid, claimLegacy)
+        feedCenterTab = loadScopedFeedSelection("feed_center", FeedTabItem.Follow, uid, claimLegacy)
+        feedRightTab = loadScopedFeedSelection("feed_right", FeedTabItem.Recommend, uid, claimLegacy)
+        feedFarRightTab = loadScopedFeedSelection("feed_far_right", FeedTabItem.None, uid, claimLegacy)
+        if (feedCenterTab.item == FeedTabItem.None) {
+            feedCenterTab = FeedTabSelection(FeedTabItem.Follow)
+        }
+        feedTabKey = loadScopedFeedTabKey(uid, claimLegacy)
+        if (uid.isNotBlank()) saveAllFeedSelections(uid)
+    }
+
+    private fun saveAllFeedSelections(uid: String) {
+        saveFeedSelection("feed_far_left", feedFarLeftTab, uid)
+        saveFeedSelection("feed_left", feedLeftTab, uid)
+        saveFeedSelection("feed_center", feedCenterTab, uid)
+        saveFeedSelection("feed_right", feedRightTab, uid)
+        saveFeedSelection("feed_far_right", feedFarRightTab, uid)
+        sp.edit().putString("feed_tab_key_$uid", feedTabKey).apply()
+    }
+
+    private fun loadScopedFeedSelection(
+        prefix: String,
+        default: FeedTabItem,
+        uid: String,
+        claimLegacy: Boolean,
+    ): FeedTabSelection {
+        if (uid.isNotBlank() && sp.contains("${prefix}_tab_$uid")) {
+            return loadFeedSelection(prefix, default, "_$uid")
+        }
+        val legacy = loadFeedSelection(prefix, default, "")
+        return if (legacy.isGroup && !claimLegacy) FeedTabSelection(default) else legacy
+    }
+
+    private fun loadScopedFeedTabKey(uid: String, claimLegacy: Boolean): String {
+        if (uid.isNotBlank()) {
+            sp.getString("feed_tab_key_$uid", null)?.let { return it }
+        }
+        val legacy = sp.getString("feed_tab_key", "follow").orEmpty()
+        return if (legacy.contains(GroupKeyMarker) && !claimLegacy) {
+            FeedTabItem.Follow.key
+        } else {
+            legacy.ifBlank { FeedTabItem.Follow.key }
         }
     }
 
-    private fun loadFeedSelection(prefix: String, default: FeedTabItem): FeedTabSelection {
-        val item = FeedTabItem.fromKey(sp.getString("${prefix}_tab", null), default)
+    private fun loadFeedSelection(
+        prefix: String,
+        default: FeedTabItem,
+        suffix: String,
+    ): FeedTabSelection {
+        val item = FeedTabItem.fromKey(sp.getString("${prefix}_tab$suffix", null), default)
         if (item != FeedTabItem.Group) return FeedTabSelection(item)
-        val gid = sp.getString("${prefix}_group_gid", "").orEmpty()
-        val title = sp.getString("${prefix}_group_title", "").orEmpty()
+        val gid = sp.getString("${prefix}_group_gid$suffix", "").orEmpty()
+        val title = sp.getString("${prefix}_group_title$suffix", "").orEmpty()
         // 只存到「分组」这一档但没有具体组时退回内置的默认流，免得首页出现一条空栏。
         return if (gid.isBlank()) FeedTabSelection(default) else FeedTabSelection(item, FollowGroup(gid, title))
     }
 
-    private fun saveFeedSelection(prefix: String, selection: FeedTabSelection) {
+    private fun saveFeedSelection(
+        prefix: String,
+        selection: FeedTabSelection,
+        uid: String = feedAccountUid,
+    ) {
+        val suffix = if (uid.isBlank()) "" else "_$uid"
         sp.edit()
-            .putString("${prefix}_tab", selection.item.key)
-            .putString("${prefix}_group_gid", selection.group?.gid.orEmpty())
-            .putString("${prefix}_group_title", selection.group?.title.orEmpty())
+            .putString("${prefix}_tab$suffix", selection.item.key)
+            .putString("${prefix}_group_gid$suffix", selection.group?.gid.orEmpty())
+            .putString("${prefix}_group_title$suffix", selection.group?.title.orEmpty())
             .apply()
     }
 
@@ -635,7 +690,8 @@ class Settings(context: Context) {
 
     fun applyFeedTabKey(key: String) {
         feedTabKey = key
-        sp.edit().putString("feed_tab_key", key).apply()
+        val prefKey = if (feedAccountUid.isBlank()) "feed_tab_key" else "feed_tab_key_$feedAccountUid"
+        sp.edit().putString(prefKey, key).apply()
     }
 
     fun applyAutoCheckUpdate(value: Boolean) {

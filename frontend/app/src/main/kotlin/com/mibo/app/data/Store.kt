@@ -485,23 +485,46 @@ class Store(private val context: Context) {
         return runCatching { JSONObject(f.readText()) }.getOrDefault(JSONObject())
     }
 
-    fun chatSeen(uid: String): String = readChatSeen().optString(uid)
+    /**
+     * 私信已读按账号分键（`<账号uid>:<会话键>`）：此前只按会话键存，切号后
+     * 另一个账号同 uid 会话的已读记录会互相串，红点跟着乱亮/乱灭。
+     * 旧版无账号前缀的记录由当前账号认领一次并删除旧键。
+     */
+    private fun scopedChatKey(chatKey: String): String =
+        "${conversationAccountKey()}:$chatKey"
+
+    fun chatSeen(chatKey: String): String {
+        val o = readChatSeen()
+        val scoped = scopedChatKey(chatKey)
+        o.optString(scoped).takeIf { it.isNotBlank() }?.let { return it }
+        val legacy = o.optString(chatKey)
+        if (legacy.isNotBlank()) {
+            o.put(scoped, legacy)
+            o.remove(chatKey)
+            write("chat-seen.json", o)
+        }
+        return legacy
+    }
 
     /** token 用会话列表里的预览文字：服务端没有已读接口，只能靠「预览是否变过」判断有没有新消息。 */
-    fun markChatSeen(uid: String, token: String) {
-        if (uid.isBlank() || token.isBlank()) return
+    fun markChatSeen(chatKey: String, token: String) {
+        if (chatKey.isBlank() || token.isBlank()) return
         val o = readChatSeen()
-        if (o.optString(uid) == token) return
-        o.put(uid, token)
+        val scoped = scopedChatKey(chatKey)
+        if (o.optString(scoped) == token && !o.has(chatKey)) return
+        o.put(scoped, token)
+        o.remove(chatKey)
         write("chat-seen.json", o)
     }
 
     /** 会话删除后清掉它的本地已读记录，免得同键新会话被误判已读。 */
-    fun removeChatSeen(uid: String) {
-        if (uid.isBlank()) return
+    fun removeChatSeen(chatKey: String) {
+        if (chatKey.isBlank()) return
         val o = readChatSeen()
-        if (!o.has(uid)) return
-        o.remove(uid)
+        val scoped = scopedChatKey(chatKey)
+        if (!o.has(scoped) && !o.has(chatKey)) return
+        o.remove(scoped)
+        o.remove(chatKey)
         write("chat-seen.json", o)
     }
 
@@ -595,13 +618,34 @@ class Store(private val context: Context) {
         return runCatching { JSONObject(f.readText()) }.getOrDefault(JSONObject())
     }
 
-    fun notifSeen(tab: String): String = readNotifSeen().optString(tab)
+    /**
+     * 已看榜首按账号分键（`<账号uid>:<类别>`）：此前只按类别存，切号后拿
+     * 上一个账号的榜首和新账号的榜首比，永远对不上，红点切一次亮一次；
+     * 切回来又被新账号的榜首覆盖。旧版无前缀记录由当前账号认领一次并删除。
+     */
+    private fun scopedNotifKey(tab: String): String =
+        "${conversationAccountKey()}:$tab"
+
+    fun notifSeen(tab: String): String {
+        val o = readNotifSeen()
+        val scoped = scopedNotifKey(tab)
+        o.optString(scoped).takeIf { it.isNotBlank() }?.let { return it }
+        val legacy = o.optString(tab)
+        if (legacy.isNotBlank()) {
+            o.put(scoped, legacy)
+            o.remove(tab)
+            write("notif-seen.json", o)
+        }
+        return legacy
+    }
 
     fun markNotifSeen(tab: String, topId: String) {
         if (tab.isBlank() || topId.isBlank()) return
         val o = readNotifSeen()
-        if (o.optString(tab) == topId) return
-        o.put(tab, topId)
+        val scoped = scopedNotifKey(tab)
+        if (o.optString(scoped) == topId && !o.has(tab)) return
+        o.put(scoped, topId)
+        o.remove(tab)
         write("notif-seen.json", o)
     }
 

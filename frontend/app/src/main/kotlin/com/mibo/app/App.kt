@@ -259,6 +259,16 @@ object App {
      * （与后台轮询首次只记不报的策略一致，免得被历史通知点亮）。
      * 任一处拉取失败都保留旧结论，不因网络抖动把红点闪没。
      */
+    /**
+     * 切号/退出登录时调：内存里的榜首与私信未读数是上一个账号的，整批清掉，
+     * 红点先熄灭，等新账号第一次拉取后按其自己的已看记录重算，不串号。
+     */
+    fun onAccountSwitched() {
+        badgeNotifTops.clear()
+        badgeDmUnreadCount = 0
+        publishMessageBadge()
+    }
+
     fun refreshMessageBadge(dmItems: List<MessageItem>? = null) {
         if (!isRepoReady() || repo.guest) {
             badgeDmUnreadCount = 0
@@ -269,6 +279,7 @@ object App {
             return
         }
         if (!badgeGate.compareAndSet(false, true)) return
+        val badgeUid = repo.session?.uid.orEmpty()
         badgeScope.launch {
             try {
                 if (dmItems != null) {
@@ -279,6 +290,8 @@ object App {
                         ?.let { fresh -> badgeDmUnreadCount = fresh.unreadMessageCount() }
                 }
                 for (tab in badgeTabs) {
+                    // 拉取途中切了号：旧账号的结果整批作废，不写榜首也不记已看。
+                    if (repo.session?.uid.orEmpty() != badgeUid) return@launch
                     val page = runCatching { repo.notifications(tab) }.getOrNull() ?: continue
                     val topId = page.statuses.firstOrNull()?.id
                         ?: page.notifications.firstOrNull()?.id
@@ -289,7 +302,7 @@ object App {
                         store.markNotifSeen(tab.name, topId)
                     }
                 }
-                publishMessageBadge()
+                if (repo.session?.uid.orEmpty() == badgeUid) publishMessageBadge()
             } finally {
                 badgeGate.set(false)
             }
@@ -580,5 +593,6 @@ object App {
         snapshots = FeedSnapshotStore(this.context)
         repo = Repo(this.context, store)
         settings = Settings(this.context)
+        settings.loadFeedSelectionsFor(repo.session?.uid.orEmpty())
     }
 }
