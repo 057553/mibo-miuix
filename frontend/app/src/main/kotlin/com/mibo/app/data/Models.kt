@@ -207,7 +207,7 @@ internal fun coverUrls(raw: String): List<String> =
 
 /**
  * GIF 配图的图床地址。探针+图床实测（2026-12-13）定案：接口 large 字段给的是
- * `sti960/*.gif`，图床对该变体返回 image/jpeg 静态帧（改扩展名也没用，图床不看扩展名）；
+ * sti960 变体的 .gif 地址，图床对该变体返回 image/jpeg 静态帧（改扩展名也没用，图床不看扩展名）；
  * 同 pid 的 `large` 变体才返回真 GIF（image/gif），`largest` 变体 404。
  * 故命中 GIF（type=gif 或地址以 .gif 结尾）时，路径段强制换成 `large`、扩展名统一 .gif，
  * 列表、详情、看图页、保存拿到的都是动图本体。
