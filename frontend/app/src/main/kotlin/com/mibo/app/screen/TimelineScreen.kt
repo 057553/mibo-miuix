@@ -68,6 +68,7 @@ import com.mibo.app.ui.components.LoadingState
 import com.mibo.app.ui.components.StatusCard
 import com.mibo.app.ui.components.navBottomPadding
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Text
@@ -79,6 +80,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -351,7 +353,11 @@ class FeedStore(
         pendingScroll = App.settings.feedScroll(ownerId, key)
     }
 
-    private suspend fun persist() {
+    // 快照落盘后台异步（抄 COBO #58）：刷新收尾不再等写盘，串行锁防多次落盘交错。
+    private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val persistLock = Mutex()
+
+    private fun persist() {
         if (!resumable || items.isEmpty()) return
         val ownerId = snapshotOwner()
         val snapshotItems = items.toList()
@@ -359,17 +365,19 @@ class FeedStore(
         val snapshotMarker = lastReadBeforeStatusId
         val cursor = sinceId
         val atEnd = end
-        withContext(Dispatchers.IO) {
-            runCatching {
-                App.snapshots.save(
-                    ownerId,
-                    key,
-                    snapshotItems,
-                    cursor,
-                    atEnd,
-                    snapshotGaps,
-                    snapshotMarker,
-                )
+        persistScope.launch {
+            persistLock.withLock {
+                runCatching {
+                    App.snapshots.save(
+                        ownerId,
+                        key,
+                        snapshotItems,
+                        cursor,
+                        atEnd,
+                        snapshotGaps,
+                        snapshotMarker,
+                    )
+                }
             }
         }
     }
@@ -863,14 +871,13 @@ fun TimelineScreen(
             val page = pagerState.currentPage
             val store = currentStores.getOrNull(page) ?: return@collect
             val listState = listStates.getOrNull(page)
+            // 抄 COBO #58：触发即并行发请求，不等回顶动画播完；列表提交仍由
+            // generation 观察者落位。逆序浏览时不滑回顶。
+            val refreshJob = launch { store.refresh() }
             if (scrollToTop && !store.reverseActive) {
-                // Smooth ride back to the first card, then refresh: Miuix PullToRefresh syncs its
-                // indicator with the hoisted refreshing flag, so raising it shows the same pull
-                // the finger would do while the list stays put.
-                // 逆序浏览时不滑回顶：刷新完由 generation 的观察者落到未读起点。
                 listState?.glideToTop()
             }
-            store.refresh()
+            refreshJob.join()
         }
     }
     LaunchedEffect(Unit) {
@@ -891,8 +898,9 @@ fun TimelineScreen(
             // 逆序浏览与监测自动刷新互斥（同 Share）：开了逆序就停在原地按顺序读，
             // 监测到新帖也不回顶刷新，等用户自己下拉。
             if (store.reverseActive) return@collect
+            val refreshJob = launch { store.refresh() }
             listStates.getOrNull(page)?.glideToTop()
-            store.refresh()
+            refreshJob.join()
         }
     }
     LaunchedEffect(Unit) {
@@ -1408,7 +1416,7 @@ private fun FeedReadMarker(
 }
 
 /** 刷新头最短可见时间：空列表/命中缓存时也要让界面看到一次 `refreshing = true`。 */
-private const val MinRefreshVisibleMillis = 320L
+private const val MinRefreshVisibleMillis = 120L
 
 /** 推荐流会话级已见集的上限：够覆盖一次会话的正常刷量，超了丢最早的。 */
 private const val SeenStatusCap = 3000

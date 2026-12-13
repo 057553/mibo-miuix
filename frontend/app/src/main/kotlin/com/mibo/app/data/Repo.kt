@@ -1407,8 +1407,10 @@ class Repo(private val context: Context, private val store: Store) {
         return enrichSuperTopicLinks(formatContainerTextToHtml(content, urlStruct, topicStruct), urlStruct)
     }
 
-    private suspend fun enrichContainerLongTextObjects(roots: List<JSONObject>) {
-        if (!isClientChannel() || roots.isEmpty()) return
+    // 抄 COBO #58：列表路径只套用已缓存长文，不再阻塞等长文网络补全；
+    // 未缓存的长文进详情时由 enrichContainerLongTextObjects 真补。
+    private fun collectMissingLongTextCandidates(roots: List<JSONObject>): List<Pair<String, JSONObject>> {
+        if (!isClientChannel() || roots.isEmpty()) return emptyList()
         val candidates = ArrayList<Pair<String, JSONObject>>()
         val seenIds = HashSet<String>()
         fun collect(obj: JSONObject?) {
@@ -1429,6 +1431,45 @@ class Repo(private val context: Context, private val store: Store) {
             collect(root)
             collect(root.optJSONObject("retweeted_status"))
         }
+        return candidates
+    }
+
+    private fun applyCachedLongTextArray(arr: JSONArray?) {
+        if (!isClientChannel() || arr == null || arr.length() == 0) return
+        val list = ArrayList<JSONObject>(arr.length())
+        for (i in 0 until arr.length()) {
+            arr.optJSONObject(i)?.let(list::add)
+        }
+        collectMissingLongTextCandidates(list)
+    }
+
+    private fun extractMblogsFromCardsRoot(root: JSONObject?): List<JSONObject> {
+        if (!isClientChannel() || root == null) return emptyList()
+        val mblogs = ArrayList<JSONObject>()
+        fun walk(node: Any?) {
+            when (node) {
+                is JSONObject -> {
+                    node.optJSONObject("mblog")?.let(mblogs::add)
+                    val keys = node.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        if (k != "mblog") walk(node.opt(k))
+                    }
+                }
+                is JSONArray -> for (i in 0 until node.length()) walk(node.opt(i))
+            }
+        }
+        walk(root.optJSONArray("cards") ?: root.optJSONObject("data")?.optJSONArray("cards"))
+        return mblogs
+    }
+
+    private fun applyCachedLongTextCardsRoot(root: JSONObject?) {
+        val mblogs = extractMblogsFromCardsRoot(root)
+        if (mblogs.isNotEmpty()) collectMissingLongTextCandidates(mblogs)
+    }
+
+    private suspend fun enrichContainerLongTextObjects(roots: List<JSONObject>) {
+        val candidates = collectMissingLongTextCandidates(roots)
         if (candidates.isEmpty()) return
         coroutineScope {
             val gate = Semaphore(6)
@@ -1450,38 +1491,10 @@ class Repo(private val context: Context, private val store: Store) {
         }
     }
 
-    private suspend fun enrichContainerLongTextArray(arr: JSONArray?) {
-        if (!isClientChannel() || arr == null || arr.length() == 0) return
-        val list = ArrayList<JSONObject>(arr.length())
-        for (i in 0 until arr.length()) {
-            arr.optJSONObject(i)?.let(list::add)
-        }
-        enrichContainerLongTextObjects(list)
-    }
-
-    private suspend fun enrichContainerLongTextCardsRoot(root: JSONObject?) {
-        if (!isClientChannel() || root == null) return
-        val mblogs = ArrayList<JSONObject>()
-        fun walk(node: Any?) {
-            when (node) {
-                is JSONObject -> {
-                    node.optJSONObject("mblog")?.let(mblogs::add)
-                    val keys = node.keys()
-                    while (keys.hasNext()) {
-                        val k = keys.next()
-                        if (k != "mblog") walk(node.opt(k))
-                    }
-                }
-                is JSONArray -> for (i in 0 until node.length()) walk(node.opt(i))
-            }
-        }
-        walk(root.optJSONArray("cards") ?: root.optJSONObject("data")?.optJSONArray("cards"))
-        enrichContainerLongTextObjects(mblogs)
-    }
 
     private suspend fun parseContainerStatusPage(root: JSONObject, boundaryId: String? = null): FeedPage {
         val arr = root.optJSONArray("statuses") ?: JSONArray()
-        enrichContainerLongTextArray(arr)
+        applyCachedLongTextArray(arr)
         val rawItems = statusesOf(arr)
         val pageItems = if (boundaryId.isNullOrBlank()) rawItems else rawItems.filter { it.id != boundaryId }
         val items = dropUnfollowedInsertions(pageItems)
@@ -1538,7 +1551,7 @@ class Repo(private val context: Context, private val store: Store) {
                 if (!sinceId.isNullOrBlank()) params["max_id"] = sinceId
                 val root = containerGet("statuses/unread_hot_timeline", params)
                 val arr = root.optJSONArray("statuses") ?: JSONArray()
-                enrichContainerLongTextArray(arr)
+                applyCachedLongTextArray(arr)
                 val items = statusesOf(arr)
                 // 游标字段与 friends/timeline 同族：next_cursor_str / next_cursor 优先，
                 // max_id 兜底，再不行用本页最后一条的 id 当 max_id 续翻（与
@@ -1570,7 +1583,7 @@ class Repo(private val context: Context, private val store: Store) {
                 null
             }
             if (root != null) {
-                enrichContainerLongTextCardsRoot(root)
+                applyCachedLongTextCardsRoot(root)
                 return parseContainerCards(root)
             }
         }
@@ -5854,7 +5867,7 @@ class Repo(private val context: Context, private val store: Store) {
             if (feature != null) params["feature"] = feature.toString()
             if (!sinceId.isNullOrBlank()) params["since_id"] = sinceId
             val root = containerGet("profile/statuses", params)
-            enrichContainerLongTextCardsRoot(root)
+            applyCachedLongTextCardsRoot(root)
             return parseContainerCards(root)
         }
         suspend fun fetchMobile(): FeedPage =
@@ -6148,9 +6161,9 @@ class Repo(private val context: Context, private val store: Store) {
                     val entry = favs.optJSONObject(i) ?: continue
                     (entry.optJSONObject("status") ?: entry).let(list::add)
                 }
-                enrichContainerLongTextObjects(list)
+                collectMissingLongTextCandidates(list)
             } else {
-                enrichContainerLongTextArray(payload.optJSONArray("statuses") ?: payload.optJSONArray("list"))
+                applyCachedLongTextArray(payload.optJSONArray("statuses") ?: payload.optJSONArray("list"))
             }
             return parseCloudFavoritesPayload(root, page)
         }
@@ -6184,11 +6197,11 @@ class Repo(private val context: Context, private val store: Store) {
             params["isGetLongText"] = "1"
             if (!cursor.isNullOrBlank()) params["since_id"] = cursor
             val root = containerGet("profile/statuses", params)
-            enrichContainerLongTextCardsRoot(root)
+            applyCachedLongTextCardsRoot(root)
             val parsed = parseContainerCards(root)
             if (parsed.items.isNotEmpty() || root.optJSONArray("cards") != null) return parsed
             val arr = root.optJSONArray("statuses")
-            enrichContainerLongTextArray(arr)
+            applyCachedLongTextArray(arr)
             return if (arr != null) FeedPage(statusesOf(arr), null) else parsed
         }
         if (session?.loginType == LOGIN_TYPE_CLIENT) {
@@ -6243,7 +6256,7 @@ class Repo(private val context: Context, private val store: Store) {
             if (!maxId.isNullOrBlank()) params["max_id"] = maxId
             val root = containerGet("statuses/unread_hot_timeline", params)
             val arr = root.optJSONArray("statuses") ?: JSONArray()
-            enrichContainerLongTextArray(arr)
+            applyCachedLongTextArray(arr)
             val items = statusesOf(arr)
             val next = root.str("max_id").takeIf { it.isNotBlank() && it != "0" && it != maxId }
             return FeedPage(items, next)
