@@ -761,6 +761,7 @@ fun MainShell(nav: NavState) {
     // 向上滚一点就恢复；切标签页、搜索面板盖住时强制恢复显示。
     var barsHidden by remember { mutableStateOf(false) }
     val panelCoveringNow = rememberUpdatedState(feedPanelCovering)
+    val tabNow = rememberUpdatedState(tab)
     LaunchedEffect(App.settings.hideBarsOnScroll, feedPanelCovering, tab) {
         if (!App.settings.hideBarsOnScroll || feedPanelCovering) barsHidden = false
     }
@@ -772,10 +773,14 @@ fun MainShell(nav: NavState) {
             override fun onPreScroll(available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
                 if (!App.settings.hideBarsOnScroll || panelCoveringNow.value) return Offset.Zero
                 val y = available.y
-                if (y < 0f) {
-                    downAcc += -y; upAcc = 0f
-                } else if (y > 0f) {
-                    upAcc += y; downAcc = 0f
+                // 逆序浏览（首页流）方向反转：向上浏览收起、向下恢复；
+                // 正序与其它标签页保持现行方向，阈值不变。
+                val reversed = App.settings.reverseBrowse && tabNow.value == 0
+                val hideDelta = if (reversed) y else -y
+                if (hideDelta > 0f) {
+                    downAcc += hideDelta; upAcc = 0f
+                } else if (hideDelta < 0f) {
+                    upAcc += -hideDelta; downAcc = 0f
                 }
                 if (downAcc > 160f) { barsHidden = true; downAcc = 0f }
                 if (upAcc > 60f) { barsHidden = false; upAcc = 0f }
