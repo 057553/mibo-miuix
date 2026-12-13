@@ -170,6 +170,7 @@ private class SettingsUiState(context: Context) {
     var hdrGlassHighlight by mutableStateOf(App.settings.hdrGlassHighlight)
     var systemGlassExperimental by mutableStateOf(App.settings.systemGlassExperimental)
     var liquidGlass by mutableStateOf(App.settings.liquidGlass)
+    var liquidGlassRefraction by mutableFloatStateOf(App.settings.liquidGlassRefraction)
     var barOffsetX by mutableFloatStateOf(App.settings.barOffsetX)
     var barOffsetY by mutableFloatStateOf(App.settings.barOffsetY)
     var expandAutoClose by mutableStateOf(App.settings.expandAutoClose)
@@ -381,6 +382,17 @@ private fun LazyListScope.displaySettingsItems(
                 },
                 title = "液态玻璃",
                 modifier = Modifier.testTag("settings_liquid_glass"),
+            )
+            SliderPreference(
+                value = state.liquidGlassRefraction,
+                onValueChange = {
+                    state.liquidGlassRefraction = it
+                    App.settings.applyLiquidGlassRefraction(it)
+                },
+                title = "液态玻璃折射率",
+                valueText = "${(state.liquidGlassRefraction * 100).toInt()}%",
+                valueRange = 0.5f..2f,
+                modifier = Modifier.testTag("settings_liquid_glass_refraction"),
             )
             ArrowPreference(
                 title = "底栏调节",

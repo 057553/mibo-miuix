@@ -42,6 +42,11 @@ fun liquidGlassActive(backdrop: LayerBackdrop?): Boolean =
  * [pressProgress] 为按压进度 0~1（底栏/展开钮传入，其余调用点默认 0）：
  * 按下时折射量 40dp→52dp、色散打开，松开随弹簧回落——iOS 液态玻璃的
  * 标志性按压动作（玻璃胀起、折射与色散增强）。
+ *
+ * 折射率滑杆（设置「液态玻璃折射率」，0.5–2.0 倍，默认 1.0=现行定版）：
+ * 折射量整体乘倍率（静态 20–80dp、按压 26–104dp），折射带宽按倍率平方根
+ * 小幅跟随（约 14–28dp）——带宽若同倍率放大，2 倍时 40dp 带宽会盖满整条
+ * 胶囊、边缘弯曲反而糊掉；平方根跟随保住边缘锐度。只影响液态玻璃模式。
  */
 fun Modifier.liquidGlassPanel(
     backdrop: LayerBackdrop,
@@ -52,6 +57,7 @@ fun Modifier.liquidGlassPanel(
     val tintAlpha = (App.settings.barGlassAlpha * 0.18f).coerceIn(0f, 0.18f)
     val tint = if (isDark) Color.Black else Color.White
     val press = pressProgress.coerceIn(0f, 1f)
+    val refraction = App.settings.liquidGlassRefraction.coerceIn(0.5f, 2f)
     return drawBackdrop(
         backdrop = backdrop,
         shape = { RoundedCornerShape(cornerRadius) },
@@ -59,8 +65,8 @@ fun Modifier.liquidGlassPanel(
             vibrancy()
             blur(2.dp.toPx())
             lens(
-                refractionHeight = 20.dp.toPx(),
-                refractionAmount = (40f + 12f * press).dp.toPx(),
+                refractionHeight = (20f * kotlin.math.sqrt(refraction)).dp.toPx(),
+                refractionAmount = ((40f + 12f * press) * refraction).dp.toPx(),
                 depthEffect = true,
                 chromaticAberration = press > 0.05f,
             )

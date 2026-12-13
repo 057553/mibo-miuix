@@ -335,6 +335,15 @@ class Settings(context: Context) {
     var liquidGlass by mutableStateOf(sp.getBoolean("liquid_glass", false))
         private set
 
+    /**
+     * 液态玻璃折射率倍率（0.5–2.0）：1.0 为现行定版（折射量 40dp、按压 52dp），
+     * 滑杆只缩放 lens 折射量（折射带宽按平方根小幅跟随），只影响液态玻璃模式。
+     */
+    var liquidGlassRefraction by mutableFloatStateOf(
+        sp.getFloat("liquid_glass_refraction", 1f).coerceIn(0.5f, 2f),
+    )
+        private set
+
     /** 悬浮底栏整体偏移（dp）：x 正值右移、y 正值下移，范围 -32..32，默认 0（原位置）。 */
     var barOffsetX by mutableFloatStateOf(sp.getFloat("bar_offset_x", 0f))
         private set
@@ -659,6 +668,12 @@ class Settings(context: Context) {
             sp.edit().putBoolean("system_glass_experimental_v2", false).apply()
         }
         sp.edit().putBoolean("liquid_glass", value).apply()
+    }
+
+    fun applyLiquidGlassRefraction(value: Float) {
+        val clamped = value.coerceIn(0.5f, 2f)
+        liquidGlassRefraction = clamped
+        sp.edit().putFloat("liquid_glass_refraction", clamped).apply()
     }
 
     fun applyBarOffsetX(value: Float) {
