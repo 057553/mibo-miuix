@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
+import coil3.gif.AnimatedImageDecoder
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import okhttp3.OkHttpClient
 import androidx.compose.runtime.getValue
@@ -56,6 +57,9 @@ class MiboApplication : Application() {
             ImageLoader.Builder(ctx)
                 .components {
                     add(OkHttpNetworkFetcherFactory(callFactory = { App.imageClient }))
+                    // GIF/动图 WebP 解码（minSdk 33 走系统 ImageDecoder）；
+                    // 不注册时 Coil 只出首帧，gif 在列表里不动。
+                    add(AnimatedImageDecoder.Factory())
                 }
                 .build()
         }
