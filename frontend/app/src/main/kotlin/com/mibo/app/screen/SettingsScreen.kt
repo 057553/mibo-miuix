@@ -1106,6 +1106,7 @@ fun BarPositionScreen(nav: NavState) {
     var systemGlassExperimental by remember { mutableStateOf(App.settings.systemGlassExperimental) }
     var liquidGlassSwitch by remember { mutableStateOf(App.settings.liquidGlass) }
     var liquidGlassRefraction by remember { mutableFloatStateOf(App.settings.liquidGlassRefraction) }
+    var homeStatusBarBlur by remember { mutableStateOf(App.settings.homeStatusBarBlur) }
     var offsetX by remember { mutableFloatStateOf(App.settings.barOffsetX) }
     var offsetY by remember { mutableFloatStateOf(App.settings.barOffsetY) }
     var scale by remember { mutableFloatStateOf(App.settings.barScale) }
@@ -1196,6 +1197,15 @@ fun BarPositionScreen(nav: NavState) {
                         valueText = "${(liquidGlassRefraction * 100).toInt()}%",
                         valueRange = 0.5f..2f,
                         modifier = Modifier.testTag("settings_liquid_glass_refraction"),
+                    )
+                    SwitchPreference(
+                        checked = homeStatusBarBlur,
+                        onCheckedChange = {
+                            homeStatusBarBlur = it
+                            App.settings.applyHomeStatusBarBlur(it)
+                        },
+                        title = "主页状态栏模糊",
+                        modifier = Modifier.testTag("settings_home_status_bar_blur"),
                     )
                 }
                 Card(

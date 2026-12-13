@@ -229,9 +229,13 @@ fun AppBarSurface(
     // 状态栏渐变衬底：深色帖子图滚到状态栏下时，黑色时钟/图标看不清；
     // 顶部实色渐变到透明，随滚动雾面 alpha 渐入，静止不显。
     statusBarScrim: Boolean = false,
+    // 状态栏模糊开关（主页用）：关时 materialStatusBarOnly 的状态栏材质层与
+    // 衬底整层不画，状态栏区域透明；胶囊自身玻璃在 content 里，不受影响。
+    // 液态/高透/Miuix/实色四路共用此闸门，参数数值不变。
+    statusBarBlur: Boolean = true,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
-    if (transparent) {
+    if (transparent || (materialStatusBarOnly && !statusBarBlur)) {
         // 全透明：只保留内容盒（布局测量与边界上报都在调用方的 content / modifier 里），不画任何材质。
         Box(modifier, content = content)
         return

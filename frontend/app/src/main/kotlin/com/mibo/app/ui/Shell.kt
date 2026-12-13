@@ -1380,6 +1380,8 @@ private fun MainBarUnderlay(
             // 与下方无模糊带，胶囊本身系统玻璃保留；衬底保黑色时钟可读。
             materialStatusBarOnly = true,
             statusBarScrim = true,
+            // 主页状态栏模糊开关只管首页（tab 0），消息/我页保持原样。
+            statusBarBlur = tab != 0 || App.settings.homeStatusBarBlur,
             scrollFraction = {
                 (feedWeight.value * feedScrollAlpha() +
                     messagesWeight.value * messagesScrollAlpha() +

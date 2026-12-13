@@ -367,6 +367,10 @@ class Settings(context: Context) {
     )
         private set
 
+    /** 主页状态栏模糊：首页顶栏材质只盖状态栏区域的模糊层开关。默认开（现观感），关时状态栏区域透明、胶囊玻璃不受影响。 */
+    var homeStatusBarBlur by mutableStateOf(sp.getBoolean("home_status_bar_blur", true))
+        private set
+
     /** 悬浮底栏整体偏移（dp）：x 正值右移、y 正值下移，范围 -32..32，默认 0（原位置）。 */
     var barOffsetX by mutableFloatStateOf(sp.getFloat("bar_offset_x", 0f))
         private set
@@ -750,6 +754,11 @@ class Settings(context: Context) {
         val clamped = value.coerceIn(0.5f, 2f)
         liquidGlassRefraction = clamped
         sp.edit().putFloat("liquid_glass_refraction_v3", clamped).apply()
+    }
+
+    fun applyHomeStatusBarBlur(value: Boolean) {
+        homeStatusBarBlur = value
+        sp.edit().putBoolean("home_status_bar_blur", value).apply()
     }
 
     fun applyBarOffsetX(value: Float) {
