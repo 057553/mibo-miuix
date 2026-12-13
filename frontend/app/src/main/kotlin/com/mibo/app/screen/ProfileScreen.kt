@@ -161,6 +161,8 @@ import top.yukonga.miuix.kmp.basic.VerticalDivider
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Ok
 import top.yukonga.miuix.kmp.icon.extended.Search
@@ -342,6 +344,8 @@ fun ProfileScreen(nav: NavState, uid: String?) {
     // 这里只收一份镜像，不参与页面布局。
     var profileUser by remember(uid) { mutableStateOf<User?>(null) }
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
     val listState = rememberLazyListState()
     val density = LocalDensity.current
@@ -365,12 +369,13 @@ fun ProfileScreen(nav: NavState, uid: String?) {
     )
     val titleColor = if (coverContrast.useWhiteContent) Color.White else MiuixTheme.colorScheme.onSurface
     Box(Modifier.fillMaxSize().background(pageContainerColor())) {
-        // 内容铺到顶栏底下；顶栏带雾状底（与我赞过的等推送页同一套），
-        // 滚过封面后内容被雾面盖住，不与状态栏/标题重叠。录制层带底色防糊团。
+        // 内容铺到顶栏底下；顶栏与详情页同一套悬浮样式：材质只盖状态栏区域，
+        // 标题行无全宽模糊横条，返回/搜索/更多是悬浮玻璃圆钮。录制层带底色防糊团。
         Box(
             Modifier
                 .fillMaxSize()
                 .layerBackdropIf(blurEffectsEnabled(), backdrop)
+                .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
                 .background(pageContainerColor()),
         ) {
             CompositionLocalProvider(LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null) {
@@ -387,18 +392,25 @@ fun ProfileScreen(nav: NavState, uid: String?) {
         }
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             PinnedBarDensity {
                 AppBarSurface(
                     modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
                     containerColor = pageContainerColor(),
                     scrollFraction = scrollAlpha,
+                    systemGlassLabel = "profile_top_bar",
+                    // 同详情页：状态栏模糊，标题行上下无模糊带；
+                    // 状态栏渐变衬底保黑色时钟在深色封面图上可读。
+                    materialStatusBarOnly = true,
+                    liquidFullBar = true,
+                    statusBarScrim = true,
                 ) {
                     SmallTopAppBar(
                         title = "主页",
                         titleColor = titleColor,
                         color = Color.Transparent,
-                        navigationIcon = { BackIconButton { nav.pop() } },
+                        navigationIcon = { BackIconButton(glassLabel = "profile_back_circle") { nav.pop() } },
                         actions = {
                             ProfileSearchAction(
                                 uid = uid.orEmpty().ifBlank { App.repo.session?.uid.orEmpty() },
