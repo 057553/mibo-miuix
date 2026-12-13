@@ -300,9 +300,11 @@ fun MiboRoot(nav: NavState) {
     // 玻璃菜单要有一层能采样的底：把整摞路由录进 backdrop，菜单浮在上面做模糊和外发光。
     // 录制节点和读 backdrop 的节点必须是兄弟，否则菜单会把自己模糊过的样子再采一遍。
     val rootBackdrop = rememberLayerBackdrop()
-    // 液态玻璃全 app 接入：根节点统一录制 Kyant backdrop 并下发，各页顶栏/胶囊/圆钮
-    // 都能采样折射；主页与详情内层自有提供会覆盖它，参数与行为不变。
-    // 只在液态开关开时录制，高透与都关时零开销、行为原样。
+    // 液态玻璃：根节点录制 Kyant backdrop 只供录制层外的浮层（popupHost、菜单宿主）
+    // 采样，绝不下发给路由内容——录制层包含整摞路由，页面内玻璃控件若采样它等于
+    // 采样包含自身的图层，drawBackdrop 递归绘制直接闪退（v2.37 试用包点搜索/历史/
+    // 任意跳转全崩即此因）。各页玻璃靠自有录制（主页 Shell、详情、界面调节），
+    // 没有自有录制的子页回退 Miuix 玻璃。只在液态开关开时录制。
     val liquidBackdrop = rememberKyantLayerBackdrop()
     val liquidGlass = App.settings.liquidGlass
     val blur = blurEffectsEnabled()
@@ -315,7 +317,6 @@ fun MiboRoot(nav: NavState) {
     // 顶栏和底栏在各自的节点里钉密度（见 [PinnedBarDensity]），页面内容跟随系统「显示大小」。
     // 以前这里把整棵树都钉在 360dp 短边，结果正文字号也跟着缩了一档。
     CompositionLocalProvider(
-        LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         LocalLinkHandler provides linkHandler,
         LocalImageSaver provides imageSaver,
         LocalImageOrigins provides imageOrigins,
@@ -440,7 +441,10 @@ fun MiboRoot(nav: NavState) {
                     .fillMaxSize()
                     .zIndex(20f)
             ) {
-                CompositionLocalProvider(LocalBackdrop provides if (blur) rootBackdrop else null) {
+                CompositionLocalProvider(
+                    LocalBackdrop provides if (blur) rootBackdrop else null,
+                    LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
+                ) {
                     AppToastHost()
                     GlassMenuHost()
                     LikeConfirmHost()

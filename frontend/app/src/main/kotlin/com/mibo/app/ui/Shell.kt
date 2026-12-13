@@ -295,6 +295,9 @@ fun MainShell(nav: NavState) {
     val searchBackdrop = rememberLayerBackdrop()
     // 液态玻璃的 Kyant backdrop：与 Miuix 并行录制同一份页面，只在开关开时录。
     val liquidBackdrop = rememberKyantLayerBackdrop()
+    // 搜索面板单独录一份 Kyant backdrop 供标题行搜索胶囊采样：面板与标题行是
+    // 兄弟节点，采样不含自身；面板内控件仍采样主页 liquidBackdrop。
+    val searchLiquidBackdrop = rememberKyantLayerBackdrop()
     val liquidGlass = App.settings.liquidGlass
     val blur = blurEffectsEnabled()
     val scope = rememberCoroutineScope()
@@ -1126,6 +1129,9 @@ fun MainShell(nav: NavState) {
 
         // Layer 4: 首页搜索向下展开的整屏面板（从屏幕顶 0 铺满到屏幕底部，位于顶栏渐变材质之下、底栏之上）。
         if (tab == 0 && panelMounted) {
+          CompositionLocalProvider(
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
+          ) {
             HomeSearchOverlay(
                 topBarHeight = topBarHeight,
                 blur = blur,
@@ -1142,14 +1148,22 @@ fun MainShell(nav: NavState) {
                 scope = scope,
                 onSelectKeyword = submitHomeSearch,
                 onRetryHot = { scope.launch { discoverState.loadHot(force = true) } },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (liquidGlass) Modifier.kyantLayerBackdrop(searchLiquidBackdrop) else Modifier),
             )
+          }
         }
 
         // Layer 5: 标题行与展开后的搜索栏（在最顶层，确保返回圆钮、搜索胶囊和「搜索」钮不被面板遮挡）。
         CompositionLocalProvider(
             LocalBackdrop provides if (blur) {
                 if (tab == 0 && panelMounted) searchBackdrop else backdrop
+            } else {
+                null
+            },
+            LocalLiquidBackdrop provides if (liquidGlass) {
+                if (tab == 0 && panelMounted) searchLiquidBackdrop else liquidBackdrop
             } else {
                 null
             },
