@@ -4,7 +4,6 @@ import android.os.Build
 import android.view.RoundedCorner
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -37,6 +36,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -115,9 +115,14 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+
+/**
+ * How far a back gesture must pull before the page sits back on its card. A release from there
+ * returns for good: the frame is already home, so springing the page open again reads as a bug.
+ */
+private const val LandedProgress = 0.2f
 
 /** Width at which the next page is read beside the list instead of over it. */
 private const val WideLayoutMinWidthDp = 600
@@ -553,12 +558,15 @@ fun MiboPredictiveBackHandler(nav: NavState) {
         // the seam. The offset tracker cannot supply it; it measures pixels, not
         // progress.
         var progressVelocity = 0f
+        var lastProgress = 1f
+        var moved = false
         val token = ++entry.previewGeneration
         entry.previewReturnJob?.cancelAndJoin()
         entry.previewReturnJob = null
         entry.progress.stop()
         entry.offset.stop()
         val startProgress = entry.progress.value
+        lastProgress = startProgress
         val startOffset = entry.offset.value
         var prevProgressValue = startProgress
         var prevProgressTime = -1L
@@ -571,6 +579,8 @@ fun MiboPredictiveBackHandler(nav: NavState) {
         try {
             events.collect { event ->
                 val value = startProgress * (1f - event.progress.coerceIn(0f, 1f))
+                if (value < startProgress - 0.02f) moved = true
+                lastProgress = value
                 val eventTime = event.frameTimeMillis
                 if (prevProgressTime >= 0L && eventTime - prevProgressTime in 1L..100L) {
                     val instant = (value - prevProgressValue) / (eventTime - prevProgressTime) * 1000f
@@ -585,10 +595,29 @@ fun MiboPredictiveBackHandler(nav: NavState) {
             }
             if (entry.previewGeneration == token && !entry.exiting && nav.stack.lastOrNull() === entry) {
                 val commitVelocity = dragTracker?.velocityPxPerSec(maxFlingSpeedPx) ?: Offset.Zero
-                nav.pop(initialVelocity = commitVelocity, initialProgressVelocity = progressVelocity)
+                // Released past the threshold: finish from wherever the finger left the page.
+                if (lastProgress <= 0.02f && moved && entry.offset.value == Offset.Zero &&
+                    commitVelocity == Offset.Zero
+                ) {
+                    nav.completePredictivePop(entry)
+                } else {
+                    nav.pop(initialVelocity = commitVelocity, initialProgressVelocity = progressVelocity)
+                }
             }
         } catch (cancelled: CancellationException) {
             if (entry.previewGeneration == token && !entry.exiting && nav.stack.lastOrNull() === entry) {
+                // The page has already collapsed onto its card: the system calls that a
+                // cancelled gesture, but there is nothing left to preview, so it goes
+                // instead of springing back open under the finger.
+                if (lastProgress <= LandedProgress && moved) {
+                    val cancelVelocity = dragTracker?.velocityPxPerSec(maxFlingSpeedPx) ?: Offset.Zero
+                    if (entry.offset.value == Offset.Zero && cancelVelocity == Offset.Zero) {
+                        nav.completePredictivePop(entry)
+                    } else {
+                        nav.pop(initialVelocity = cancelVelocity, initialProgressVelocity = progressVelocity)
+                    }
+                    return@PredictiveBackHandler
+                }
                 previewScope.restoreDetailPreview(entry, token, progressVelocity)
             }
             throw cancelled
@@ -654,8 +683,29 @@ private fun RouteLayer(
                 } else {
                     clip = false
                 }
+            } else if (belowTop && top?.expand == true) {
+                // The covered page retires as the detail morph grows over it: a slight
+                // scale-down around its centre, so the card reads as lifting off a list
+                // that steps back rather than a frame sliding over a frozen screen.
+                // Reading the top progress here keeps it in the layer, no recomposition.
+                val cover = topProgress().coerceIn(0f, 1f)
+                val scale = 1f - 0.04f * cover
+                scaleX = scale
+                scaleY = scale
             }
         }
+        .then(
+            if (belowTop && top?.expand == true) {
+                // Dimming rides the same cover progress as the scale-down. Drawn over the
+                // page's own content; the morph frame above it stays at full brightness.
+                Modifier.drawWithContent {
+                    drawContent()
+                    drawRect(Color.Black, alpha = 0.18f * topProgress().coerceIn(0f, 1f))
+                }
+            } else {
+                Modifier
+            }
+        )
 
     // The viewer reads its own entrance curve through this; everything else is moved by the host.
     val transition = remember(entry, top, belowTop) {
@@ -685,18 +735,18 @@ private fun RouteLayer(
 }
 
 /**
- * The card reveal, modelled on Sonara's capsule reveal (r33): the page itself never
- * moves. It sits at its final full-screen layout from the first frame — no scaling, no
- * translation, no fade, no reflow — and the only thing progress drives is a clip window.
- * The window is as wide as the screen from the first frame and grows out of the tapped
- * card's vertical span only — up and down, never sideways — until it is the full
- * screen, its corner radius shrinking from the card's to zero. The way back is the same
- * window settling back onto the same span. The page's pixels are final at every moment
- * it is drawn — never at two sizes, never relaid out mid-flight. It is not, however,
- * drawn from the first frame: the frozen card snapshot holds the window alone for the
- * first beat (see the draw block below), because the page's own copy of the post would
- * otherwise sit beside the card's copy for the whole growth. The handover between the
- * two is a one-frame cut, the same line in both directions.
+ * The detail morph: the tapped card itself becomes the page. One frame travels from
+ * the card's rect to the full screen on both axes (see morphRect), its corner radius
+ * shrinking from the card's to zero, while the list underneath scales back and dims
+ * (see RouteLayer). Inside the frame two faces crossfade (see morphCrossfade): the
+ * frozen card snapshot, scaled to fill the frame so it grows with it, holds the first
+ * beat alone; then the page — laid out at its final size from the first frame, never
+ * relaid out mid-flight — fades in over the snapshot as the snapshot fades out. The
+ * page is not drawn at all before the fade starts, so its own copy of the post never
+ * sits beside the card's copy at full strength; during the fade the snapshot covers
+ * the same frame the page is appearing in, which is what keeps the handover from
+ * reading as two copies of the same text. The way back is the same morph in reverse,
+ * landing the snapshot on the card it came from.
  */
 @Composable
 private fun ExpandLayer(
@@ -706,15 +756,14 @@ private fun ExpandLayer(
     content: @Composable () -> Unit,
 ) {
     val origin = entry.origin ?: return
-    // A gesture pulling the page away is an exit too: the window has to hand back to the
+    // A gesture pulling the page away is an exit too: the frame has to hand back to the
     // card under the finger instead of waiting for the pop.
     val exiting = entry.exiting || entry.previewing
-    // On the way out the window aims at the rect frozen when the exit started, not the
+    // On the way out the frame aims at the rect frozen when the exit started, not the
     // live bounds: the card's layout keeps reporting small movements while the list
     // settles, and chasing them frame by frame is what made the returning page shake.
     val bounds = (if (exiting) entry.exitBounds else null) ?: origin.bounds ?: return
     val surface = pageContainerColor()
-    val density = LocalDensity.current.density
     val cardRadiusPx = with(LocalDensity.current) { origin.cornerRadius.toPx() }
 
     Box(
@@ -723,7 +772,8 @@ private fun ExpandLayer(
             .drawBehind {
                 // Only while the page grows over the one it came from. On the way out the
                 // page underneath is exactly what the user is returning to, and dimming it
-                // made the reveal land on a brighter screen than the one the gesture showed.
+                // made the morph land on a brighter screen than the one the gesture showed.
+                // The covered page's own retreat dimming (RouteLayer) still runs both ways.
                 if (!exiting) {
                     drawRect(Color.Black, alpha = 0.3f * progress().coerceIn(0f, 1f))
                 }
@@ -740,60 +790,83 @@ private fun ExpandLayer(
                     when {
                         // The card is nowhere on screen (the list scrolled it away while
                         // the page was open): there is no rect to grow from or land on,
-                        // so the page simply fades with progress instead of revealing.
+                        // so the page simply fades with progress instead of morphing.
                         anchor == null -> alpha = p.coerceIn(0f, 1f)
                         p != 1f || offset() != Offset.Zero -> {
-                            val rawProgress = p
-                            val base = revealRect(anchor, size.width.toFloat(), size.height.toFloat(), p.coerceIn(0f, 1f), offset())
-                            val frame = glassyFrameRect(base, rawProgress, density, cardRadiusPx)
-                            shape = RevealWindowShape(frame.rect, frame.radiusPx)
+                            // The full card rect, not the visible part: a card half off
+                            // an edge morphs from where it actually is, and the snapshot
+                            // mapping below stays exact.
+                            val frame = morphRect(
+                                bounds, size.width.toFloat(), size.height.toFloat(), p, offset(),
+                            )
+                            shape = RevealWindowShape(
+                                frame, cardRadiusPx * (1f - p).coerceIn(0f, 1f),
+                            )
                             clip = true
                         }
-                        // Settled: the window is the whole screen and the page is opaque,
+                        // Settled: the frame is the whole screen and the page is opaque,
                         // so the clip would cut nothing.
                         else -> clip = false
                     }
                 }
-                // One of two faces, decided by a single progress read in this one draw
-                // block, so the swap lands inside one frame in both directions: while the
-                // frozen card snapshot lives, the page is not drawn at all — the window
-                // shows the snapshot at the card's own size in its own place, and the
-                // window's margins around it stay transparent so the page underneath
-                // shows through. Once the window has outgrown the card, the snapshot is
-                // gone and the window shows the page alone. The two faces never share a
-                // frame: the detail page lays the same post out again near the top of
-                // the screen, so any growth of the window past the card exposed that
-                // second copy beside the frozen card for as long as both were drawn —
-                // the same text readable twice in one frame, in both directions.
                 .drawWithContent {
                     val p = progress()
                     val anchor = visibleAnchor(bounds, size.width, size.height)
-                    if (anchor != null && p < snapshotCutProgress(anchor, size.height)) {
-                        withTransform({ translate(bounds.left, bounds.top) }) {
+                    if (anchor == null) {
+                        drawContent()
+                        return@drawWithContent
+                    }
+                    val fade = morphCrossfade(p)
+                    if (fade > 0f) {
+                        // The page's half of the crossfade, composited at its alpha over
+                        // the frame's surface tone; the snapshot fades out over it below.
+                        if (fade < 1f) {
+                            drawContext.canvas.saveLayer(
+                                Rect(Offset.Zero, size), Paint().apply { alpha = fade },
+                            )
+                            drawContent()
+                            drawContext.canvas.restore()
+                        } else {
+                            drawContent()
+                        }
+                    }
+                    if (fade < 1f) {
+                        // The snapshot, scaled from the card's size to the frame's so it
+                        // grows and shrinks with the morph instead of sitting at card
+                        // size inside a travelling window. Drawn over the page while it
+                        // fades in; the two alphas are complements, so the frame's tone
+                        // never dips and the list cannot show through the handover.
+                        val frame = morphRect(bounds, size.width, size.height, p, offset())
+                        withTransform({
+                            translate(frame.left, frame.top)
+                            scale(
+                                frame.width / bounds.width,
+                                frame.height / bounds.height,
+                                Offset.Zero,
+                            )
+                        }) {
                             // The card's surface is a translucent tint that the snapshot
                             // carries without a base; filling the page tone behind it
                             // keeps the card the same tone as in the list.
-                            drawRect(surface, size = bounds.size)
+                            drawRect(surface, size = bounds.size, alpha = 1f - fade)
                             val layerSize = origin.layer.size
                             if (layerSize.width > 0 && layerSize.height > 0) {
+                                origin.layer.alpha = 1f - fade
                                 drawLayer(origin.layer)
+                                // The same layer is the card's own face in the list once
+                                // the entry leaves; never leave it translucent.
+                                origin.layer.alpha = 1f
                             }
                         }
-                    } else {
-                        drawContent()
-                    }
-                    if (anchor != null && p > 0.2f) {
-                        val base = revealRect(anchor, size.width, size.height, p.coerceIn(0f, 1f), offset())
-                        drawGlassDetailEdge(glassyFrameRect(base, p, density, cardRadiusPx), p)
                     }
                 }
         ) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    // The window keeps the page's own tone whatever the page is doing: on
+                    // The frame keeps the page's own tone whatever the page is doing: on
                     // the way out the list underneath would otherwise show through the
-                    // shrinking window.
+                    // shrinking frame between the two faces.
                     .background(surface)
             ) {
                 content()
@@ -816,49 +889,7 @@ private fun visibleAnchor(bounds: Rect, width: Float, height: Float): Rect? {
     return Rect(left, top, right, bottom)
 }
 
-/**
- * The reveal window at [p]: full-width from the first frame — the left and right edges
- * are the screen's own and never move — with only the top and bottom edges on their way
- * from the card's to the screen's. Travelling side edges read as the content twitching
- * sideways (the card sits inset from the screen edges, so every frame of horizontal
- * travel squeezed the visible region), so the growth is purely vertical: at p = 0 the
- * window is the card's vertical span, at p = 1 it is the full screen. A back gesture
- * shifts the window by the drag's vertical component only; the horizontal component is
- * dropped for the same reason.
- */
-private fun revealRect(anchor: Rect, width: Float, height: Float, p: Float, drag: Offset): Rect =
-    Rect(
-        left = 0f,
-        top = anchor.top * (1f - p) + drag.y,
-        right = width,
-        bottom = anchor.bottom + (height - anchor.bottom) * p + drag.y,
-    )
-
-/**
- * Where the card snapshot hands the window over to the page: once the window has grown
- * a twelfth of the card's height past the card on whichever vertical side has room to
- * grow — one line for both directions, like the capsule handover this is modelled on.
- * The growth is kept small on purpose: the page is not drawn at all while the snapshot
- * lives (its own copy of the post sits near the top of the screen, so any growth past
- * the card would expose it beside the frozen card), so the frozen face is only the
- * first beat of the motion — long enough to acknowledge the tap and to land on, short
- * enough that the one-frame swap to the page happens while the window is still close
- * to the card. It used to sit at a third of the card's height with the page drawn
- * underneath throughout, which is what left both copies of the text on screen for
- * half the spring's travel.
- */
-private fun snapshotCutProgress(anchor: Rect, height: Float): Float {
-    val rise = anchor.height / 12f
-    val byTop = if (anchor.top > 0f) rise / anchor.top else Float.POSITIVE_INFINITY
-    val byBottom = if (height - anchor.bottom > 0f) {
-        rise / (height - anchor.bottom)
-    } else {
-        Float.POSITIVE_INFINITY
-    }
-    return minOf(byTop, byBottom, 0.2f).coerceAtLeast(0.05f)
-}
-
-/** The reveal window's silhouette: the house squircle, standing at an arbitrary rect. */
+/** The morph frame's silhouette: the house squircle, standing at an arbitrary rect. */
 private class RevealWindowShape(
     private val rect: Rect,
     private val radiusPx: Float,

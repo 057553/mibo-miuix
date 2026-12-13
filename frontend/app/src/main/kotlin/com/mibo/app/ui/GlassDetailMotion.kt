@@ -5,95 +5,58 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.squircle.addSquircleRect
-import kotlin.math.sin
 
-/** Detail only; image-viewer timing and springs remain unchanged. */
+/**
+ * The detail morph's two springs. Entering is the livelier of the pair — damping 0.85
+ * lets the frame overshoot the screen edges by a hair before settling, which is what
+ * makes the card read as one object growing rather than a window being resized. The
+ * way back is calmer (0.9, stiffer) so the page lands on its card without bouncing
+ * past it. Detail only; the image viewer's timing and springs are untouched.
+ */
 internal val DetailEnterSpring: AnimationSpec<Float> = spring(
-    dampingRatio = 0.66f,
-    stiffness = 360f,
+    dampingRatio = 0.85f,
+    stiffness = 320f,
     visibilityThreshold = 0.001f,
 )
 internal val DetailExitSpring: AnimationSpec<Float> = spring(
-    dampingRatio = 0.82f,
-    stiffness = 480f,
+    dampingRatio = 0.9f,
+    stiffness = 380f,
     visibilityThreshold = 0.001f,
 )
 
-/** One geometry shared by clipping and the inner edge; coordinates stay in the page frame. */
-internal data class GlassDetailFrame(val rect: Rect, val radiusPx: Float) {
-    fun path(): Path = Path().apply {
-        addSquircleRect(
-            width = rect.width,
-            height = rect.height,
-            cornerRadius = radiusPx.coerceIn(0f, minOf(rect.width, rect.height) / 2f),
-        )
-        translate(Offset(rect.left, rect.top))
-    }
-}
-
 /**
- * base is the original full-width vertical reveal, evaluated at min(p, 1).
- * Keep raw p: an entrance spring above 1 becomes a bounded quadratic 3dp inset,
- * not an invisible off-screen overshoot or a clamp that erases the spring.
- * The snapshot interval (p <= .2) is untouched. Endpoints have exactly zero inset.
+ * The morph frame at [p]: every edge travels from the card's rect to the screen's, so
+ * the frame is the card itself at p = 0 and the full screen at p = 1, growing on both
+ * axes the way a shared element does. A small overshoot past either end is kept (the
+ * enter spring passes 1 before settling, and a hard fling can dip below 0) but bounded,
+ * so the frame never inverts. A back gesture shifts the whole frame by the drag on
+ * both axes — the page stays under the finger instead of only sliding vertically.
  */
-internal fun glassyFrameRect(base: Rect, p: Float, density: Float, cardRadiusPx: Float): GlassDetailFrame {
-    val overshoot = ((p - 1f).coerceAtLeast(0f) / 0.08f).coerceAtMost(100f)
-    val square = overshoot * overshoot
-    val elasticInset = 3f * density * square / (1f + square)
-    val breath = if (p > 0.2f && p < 1f) {
-        val wave = sin(((p - 0.2f) / 0.8f * Math.PI).toFloat())
-        8f * density * wave * wave
-    } else 0f
-    // Also safe for tiny multi-window surfaces: never invert the reveal rect.
-    val side = (breath + elasticInset).coerceAtMost((base.width / 2f - 0.5f).coerceAtLeast(0f))
-    val vertical = elasticInset.coerceAtMost((base.height / 2f - 0.5f).coerceAtLeast(0f))
-    return GlassDetailFrame(
-        rect = Rect(base.left + side, base.top + vertical, base.right - side, base.bottom - vertical),
-        radiusPx = cardRadiusPx * (1f - p).coerceIn(0f, 1f) + elasticInset,
+internal fun morphRect(card: Rect, width: Float, height: Float, p: Float, drag: Offset): Rect {
+    val t = p.coerceIn(-0.03f, 1.03f)
+    return Rect(
+        left = card.left * (1f - t) + drag.x,
+        top = card.top * (1f - t) + drag.y,
+        right = card.right + (width - card.right) * t + drag.x,
+        bottom = card.bottom + (height - card.bottom) * t + drag.y,
     )
 }
 
-/** Decorative inner light only, not optical refraction, blur, or a content transform. */
-internal fun DrawScope.drawGlassDetailEdge(frame: GlassDetailFrame, p: Float) {
-    if (p <= 0.2f || p == 1f) return
-    val strength = if (p < 1f) {
-        val t = ((p - 0.2f) / 0.8f).coerceIn(0f, 1f)
-        4f * t * (1f - t)
-    } else {
-        val x = ((p - 1f) / 0.08f).coerceIn(0f, 100f)
-        x * x / (1f + x * x)
-    }
-    val path = frame.path()
-    clipPath(path) {
-        // Half of the 2dp stroke is clipped away: exactly 1dp stays inside the frame.
-        drawPath(
-            path = path,
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.38f * strength),
-                    Color.White.copy(alpha = 0.06f * strength),
-                    Color.White.copy(alpha = 0.20f * strength),
-                ),
-                start = frame.rect.topLeft,
-                end = frame.rect.bottomRight,
-            ),
-            style = Stroke(width = 2f * 1.dp.toPx()),
-        )
-    }
+/**
+ * How far the snapshot-to-page crossfade has run at [p]: the frozen card holds the
+ * frame alone until 0.35, the page fades in over it until 0.65, and past that the page
+ * stands alone. Smoothstepped so neither face pops at the ends of the interval. The
+ * two alphas are complements, so the frame never goes translucent mid-handover and
+ * the list underneath cannot bleed through.
+ */
+internal fun morphCrossfade(p: Float): Float {
+    val t = ((p - 0.35f) / 0.3f).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
 }
 
 /**

@@ -60,8 +60,10 @@ val ExpandRevealSpring: AnimationSpec<Float> =
 
 /**
  * Progress threshold at which a card-page exit releases the entry from the stack.
- * Keep it below the snapshot handover floor so stack removal occurs while the frozen
- * card face is still displayed; the underlying card and snapshot then coincide.
+ * Well below the crossfade interval (see morphCrossfade), so removal happens while
+ * the frozen snapshot alone holds the frame, back on the card at the card's own size:
+ * the snapshot and the card underneath are the same pixels in the same place, and the
+ * entry need not hold input until the spring settles at its 0.001 threshold.
  */
 private const val ExpandExitLandedProgress = 0.04f
 
@@ -226,8 +228,15 @@ internal class ExpandOriginVisibility(
         return false
     }
 
-    private fun matches(active: ExpandOrigin?, candidate: ExpandOrigin): Boolean =
-        active === candidate
+    private fun matches(active: ExpandOrigin?, candidate: ExpandOrigin): Boolean {
+        if (active == null) return false
+        if (active === candidate) return true
+        // The row recomposes while the page is open and hands back a fresh origin object
+        // for the same card; the row key is what still recognises it as the same card,
+        // and without it the list would draw the card again under the morph frame.
+        val key = active.rowKey
+        return key != null && key == candidate.rowKey
+    }
 }
 
 internal val LocalExpandOriginVisibility = staticCompositionLocalOf<ExpandOriginVisibility?> { null }
@@ -431,11 +440,15 @@ class NavState {
         scope.launch {
             withFrameNanos { }
             val expand = entry.expand
-            // The frame yield may race with back, reset, or another page opening.
+            // The frame yield may race with back, reset, or another page opening. A back
+            // gesture already pulling the page owns its progress; starting the enter
+            // spring would fight the finger. Only the gesture in progress blocks it —
+            // a generation bumped by an earlier, finished gesture must not.
             if (expand && (stack.lastOrNull() !== entry || entry.exiting ||
-                    entry.previewing || entry.previewGeneration != 0)) return@launch
+                    entry.previewing)) return@launch
             if (expand) {
-                // Only the window moves; the page keeps its final layout and pixels.
+                // One spring drives the whole morph: frame, crossfade and list retreat
+                // all read this progress (see ExpandLayer in Root.kt).
                 entry.progress.animateTo(
                     targetValue = 1f,
                     animationSpec = DetailEnterSpring,
@@ -452,8 +465,7 @@ class NavState {
             }
             // The opening page covers the list by now, so moving the row out from under the bar
             // cannot be seen, and the row is already clear when the page shrinks back into it.
-            if (!expand || (stack.lastOrNull() === entry && !entry.exiting && !entry.previewing &&
-                    entry.previewGeneration == 0)) {
+            if (!expand || (stack.lastOrNull() === entry && !entry.exiting && !entry.previewing)) {
                 alignCardBelowBar(entry.origin)
             }
         }
