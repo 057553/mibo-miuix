@@ -1346,6 +1346,12 @@ fun ProfileHubContent(
                         )
                     }
                     ArrowPreference(
+                        title = "界面调节",
+                        startAction = { HubRowIcon(MeIcons.DisplaySettings) },
+                        modifier = Modifier.testTag("hub_interface_adjust"),
+                        onClick = { nav.push(Route.BarPosition) },
+                    )
+                    ArrowPreference(
                         title = "通知设置",
                         startAction = { HubRowIcon(MiboIcons.Bell) },
                         modifier = Modifier.testTag("hub_settings_notify"),

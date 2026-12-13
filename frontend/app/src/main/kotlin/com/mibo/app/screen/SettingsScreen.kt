@@ -169,11 +169,6 @@ private class SettingsUiState(context: Context) {
     var autoCheckUpdate by mutableStateOf(App.settings.autoCheckUpdate)
     var checkUpdateOnStartup by mutableStateOf(App.settings.checkUpdateOnStartup)
     var acceptPrerelease by mutableStateOf(App.settings.acceptPrerelease)
-    var barGlassAlpha by mutableFloatStateOf(App.settings.barGlassOpacity)
-    var hdrGlassHighlight by mutableStateOf(App.settings.hdrGlassHighlight)
-    var systemGlassExperimental by mutableStateOf(App.settings.systemGlassExperimental)
-    var liquidGlass by mutableStateOf(App.settings.liquidGlass)
-    var liquidGlassRefraction by mutableFloatStateOf(App.settings.liquidGlassRefraction)
     var barOffsetX by mutableFloatStateOf(App.settings.barOffsetX)
     var barOffsetY by mutableFloatStateOf(App.settings.barOffsetY)
     var expandAutoClose by mutableStateOf(App.settings.expandAutoClose)
@@ -344,64 +339,6 @@ private fun LazyListScope.displaySettingsItems(
                 valueText = "${(state.fontScale * 100).toInt()}%",
                 valueRange = 0.8f..1.2f,
                 modifier = Modifier.testTag("settings_font"),
-            )
-            SliderPreference(
-                value = state.barGlassAlpha,
-                onValueChange = {
-                    state.barGlassAlpha = it
-                    App.settings.applyBarGlassAlpha(it)
-                },
-                title = "顶栏底栏透明度",
-                valueText = "${(state.barGlassAlpha * 100).toInt()}%",
-                valueRange = 0f..2.5f,
-                modifier = Modifier.testTag("settings_bar_glass_alpha"),
-            )
-            SwitchPreference(
-                checked = state.hdrGlassHighlight,
-                onCheckedChange = {
-                    state.hdrGlassHighlight = it
-                    App.settings.applyHdrGlassHighlight(it)
-                },
-                title = "HDR 玻璃高光",
-                summary = "顶栏与底栏的玻璃框边微微发亮（HDR 屏有效）",
-                modifier = Modifier.testTag("settings_hdr_glass_highlight"),
-            )
-            SwitchPreference(
-                checked = state.systemGlassExperimental,
-                onCheckedChange = {
-                    state.systemGlassExperimental = it
-                    if (it) state.liquidGlass = false
-                    App.settings.applySystemGlassExperimental(it)
-                },
-                title = "高透",
-                modifier = Modifier.testTag("settings_system_glass_experimental"),
-            )
-            SwitchPreference(
-                checked = state.liquidGlass,
-                onCheckedChange = {
-                    state.liquidGlass = it
-                    if (it) state.systemGlassExperimental = false
-                    App.settings.applyLiquidGlass(it)
-                },
-                title = "液态玻璃",
-                modifier = Modifier.testTag("settings_liquid_glass"),
-            )
-            SliderPreference(
-                value = state.liquidGlassRefraction,
-                onValueChange = {
-                    state.liquidGlassRefraction = it
-                    App.settings.applyLiquidGlassRefraction(it)
-                },
-                title = "液态玻璃折射率",
-                valueText = "${(state.liquidGlassRefraction * 100).toInt()}%",
-                valueRange = 0.5f..2f,
-                modifier = Modifier.testTag("settings_liquid_glass_refraction"),
-            )
-            ArrowPreference(
-                title = "底栏调节",
-                summary = "左右 ${App.settings.barOffsetX.toInt()}dp · 上下 ${App.settings.barOffsetY.toInt()}dp · 大小 ${(App.settings.barScale * 100).toInt()}%，点开对着底栏调",
-                onClick = { nav.push(Route.BarPosition) },
-                modifier = Modifier.testTag("settings_bar_position"),
             )
             ArrowPreference(
                 title = "底栏自定义",
@@ -1159,11 +1096,16 @@ fun AccountRelatedScreen(nav: NavState) {
 }
 
 /**
- * 底栏调节页：全屏只有调节滑杆和底栏本体。底栏按主页同一套定位贴在屏幕底部
+ * 界面调节页：玻璃与透明度调节、底栏位置大小调节和底栏本体预览。底栏按主页同一套定位贴在屏幕底部
  * （导航栏让位 + 底边 8dp + 当前偏移），拖滑杆时实时跟随，位置所见即所得。
  */
 @Composable
 fun BarPositionScreen(nav: NavState) {
+    var barGlassAlpha by remember { mutableFloatStateOf(App.settings.barGlassOpacity) }
+    var hdrGlassHighlight by remember { mutableStateOf(App.settings.hdrGlassHighlight) }
+    var systemGlassExperimental by remember { mutableStateOf(App.settings.systemGlassExperimental) }
+    var liquidGlassSwitch by remember { mutableStateOf(App.settings.liquidGlass) }
+    var liquidGlassRefraction by remember { mutableFloatStateOf(App.settings.liquidGlassRefraction) }
     var offsetX by remember { mutableFloatStateOf(App.settings.barOffsetX) }
     var offsetY by remember { mutableFloatStateOf(App.settings.barOffsetY) }
     var scale by remember { mutableFloatStateOf(App.settings.barScale) }
@@ -1188,10 +1130,74 @@ fun BarPositionScreen(nav: NavState) {
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = glassBarContentTop(topBarHeight, 10.dp)),
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = glassBarContentTop(topBarHeight, 10.dp),
+                        bottom = 120.dp + navBottomPadding(),
+                    ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = CardDefaults.CornerRadius,
+                    insideMargin = PaddingValues(0.dp),
+                ) {
+                    SliderPreference(
+                        value = barGlassAlpha,
+                        onValueChange = {
+                            barGlassAlpha = it
+                            App.settings.applyBarGlassAlpha(it)
+                        },
+                        title = "顶栏底栏透明度",
+                        valueText = "${(barGlassAlpha * 100).toInt()}%",
+                        valueRange = 0f..2.5f,
+                        modifier = Modifier.testTag("settings_bar_glass_alpha"),
+                    )
+                    SwitchPreference(
+                        checked = hdrGlassHighlight,
+                        onCheckedChange = {
+                            hdrGlassHighlight = it
+                            App.settings.applyHdrGlassHighlight(it)
+                        },
+                        title = "HDR 玻璃高光",
+                        summary = "顶栏与底栏的玻璃框边微微发亮（HDR 屏有效）",
+                        modifier = Modifier.testTag("settings_hdr_glass_highlight"),
+                    )
+                    SwitchPreference(
+                        checked = systemGlassExperimental,
+                        onCheckedChange = {
+                            systemGlassExperimental = it
+                            if (it) liquidGlassSwitch = false
+                            App.settings.applySystemGlassExperimental(it)
+                        },
+                        title = "高透",
+                        modifier = Modifier.testTag("settings_system_glass_experimental"),
+                    )
+                    SwitchPreference(
+                        checked = liquidGlassSwitch,
+                        onCheckedChange = {
+                            liquidGlassSwitch = it
+                            if (it) systemGlassExperimental = false
+                            App.settings.applyLiquidGlass(it)
+                        },
+                        title = "液态玻璃",
+                        modifier = Modifier.testTag("settings_liquid_glass"),
+                    )
+                    SliderPreference(
+                        value = liquidGlassRefraction,
+                        onValueChange = {
+                            liquidGlassRefraction = it
+                            App.settings.applyLiquidGlassRefraction(it)
+                        },
+                        title = "液态玻璃折射率",
+                        valueText = "${(liquidGlassRefraction * 100).toInt()}%",
+                        valueRange = 0.5f..2f,
+                        modifier = Modifier.testTag("settings_liquid_glass_refraction"),
+                    )
+                }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     cornerRadius = CardDefaults.CornerRadius,
@@ -1281,7 +1287,7 @@ fun BarPositionScreen(nav: NavState) {
                     scrollFraction = { 0f },
                 ) {
                     SmallTopAppBar(
-                        title = "底栏调节",
+                        title = "界面调节",
                         color = Color.Transparent,
                         navigationIcon = { BackIconButton { nav.pop() } },
                     )
