@@ -33,8 +33,11 @@ fun liquidGlassActive(backdrop: LayerBackdrop?): Boolean =
  * 液态玻璃面（强质感档，用户 2026-12-13 定）：vibrancy + blur 2dp（几乎不雾，
  * 背景轮廓透出来被折射弯曲）+ lens 折射带 20dp/折射量 40dp + depthEffect
  * （中心也有径向折射，水滴感）。色散静态关（官方只在按压/拖动时开，常开会
- * 一直有红蓝边）。表面叠一层克制的淡染色（alpha 上限 0.18，随透明度滑杆走，
- * 不加厚）。定义感靠三件套：Highlight 角度渐隐边缘光 alpha 拉满、外阴影
+ * 一直有红蓝边）。表面染色 alpha 直接取「顶栏底栏透明度」滑杆的
+ * barGlassAlpha（与 Miuix 玻璃、高透同一语义：滑杆 42% 默认档 alpha 约
+ * 0.176、75% 约 0.315、拉满 250% 为 1），滑杆实时调玻璃浓度。此前再乘
+ * 0.18 封顶，滑杆全程染色只变 0–0.18，肉眼看不出、等于没生效。定义感
+ * 靠三件套：Highlight 角度渐隐边缘光 alpha 拉满、外阴影
  * Shadow（半径 24dp、黑 12%）、内阴影 InnerShadow（半径 8dp）——纯白背景上
  * 折射本就弱，靠边缘光+内/外阴影立体。须挂在纯背景元素上（与
  * coolBarGlassPanel 同规矩），内容在上层另画。
@@ -54,7 +57,10 @@ fun Modifier.liquidGlassPanel(
     isDark: Boolean,
     pressProgress: Float = 0f,
 ): Modifier {
-    val tintAlpha = (App.settings.barGlassAlpha * 0.18f).coerceIn(0f, 0.18f)
+    // 染色浓度与透明度滑杆同语义（barGlassAlpha 已钳 0–1）；顶/底栏、展开
+    // 圆钮等所有液态面板共用本函数，一并同步。指示胶囊是强调色衬底、非
+    // 玻璃面，与另两套主题一致保持固定浓度。
+    val tintAlpha = App.settings.barGlassAlpha
     val tint = if (isDark) Color.Black else Color.White
     val press = pressProgress.coerceIn(0f, 1f)
     // 现标定：滑杆 100% = 上一标定 60% 强度（最初定版 30%），实际折射倍率 = 滑杆值 × 0.3。
