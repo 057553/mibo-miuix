@@ -132,6 +132,18 @@ object App {
     var deepLinkVersion by mutableIntStateOf(0)
         private set
 
+    /** 热点推送通知点击后待打开热搜页的标记，由首页消费后清空。 */
+    var pendingOpenHotSearch by mutableStateOf(false)
+        private set
+
+    fun requestOpenHotSearch() {
+        pendingOpenHotSearch = true
+    }
+
+    fun consumeOpenHotSearch() {
+        pendingOpenHotSearch = false
+    }
+
     fun enqueueDeepLink(rawUrl: String?) {
         val trimmed = rawUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return
         pendingDeepLink = trimmed

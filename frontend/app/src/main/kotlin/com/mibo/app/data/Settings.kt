@@ -937,6 +937,15 @@ class Settings(context: Context) {
         sp.edit().putBoolean("notify_new_posts", value).apply()
     }
 
+    /** 微博热点推送：开后后台约每 30 分钟查一次热搜榜，新热点词条发系统通知。默认关。 */
+    var notifyHotPush by mutableStateOf(sp.getBoolean("notify_hot_push", false))
+        private set
+
+    fun applyNotifyHotPush(value: Boolean) {
+        notifyHotPush = value
+        sp.edit().putBoolean("notify_hot_push", value).apply()
+    }
+
     /** 只推送特别关注：开后互动通知与新帖推送只报特别关注的人，名单拉不到时不拦截。 */
     var notifySpecialOnly by mutableStateOf(sp.getBoolean("notify_special_only", false))
         private set

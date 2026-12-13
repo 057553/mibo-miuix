@@ -1510,6 +1510,8 @@ fun NotifySettingsScreen(nav: NavState) {
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(App.settings.notifyEnabled) }
     var newPosts by remember { mutableStateOf(App.settings.notifyNewPosts) }
+    var hotPush by remember { mutableStateOf(App.settings.notifyHotPush) }
+    var pendingHotPush by remember { mutableStateOf(false) }
     var specialOnly by remember { mutableStateOf(App.settings.notifySpecialOnly) }
     var intervalText by remember { mutableStateOf(App.settings.notifyIntervalSeconds.toString()) }
     var batteryIgnored by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
@@ -1528,14 +1530,25 @@ fun NotifySettingsScreen(nav: NavState) {
         App.settings.applyNotifyEnabled(value)
         NotifyPollService.sync(context)
     }
+    fun applyHotPush(value: Boolean) {
+        hotPush = value
+        App.settings.applyNotifyHotPush(value)
+        if (value) {
+            // 刚开启就让服务下一轮立刻查一次，不等 30 分钟节流到期。
+            context.getSharedPreferences("notify_poll_state", Context.MODE_PRIVATE)
+                .edit().remove("last_hot_check_at").apply()
+        }
+        NotifyPollService.sync(context)
+    }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
-            applyEnabled(true)
+            if (pendingHotPush) applyHotPush(true) else applyEnabled(true)
         } else {
             App.toast("没有通知权限，系统通知弹不出来")
         }
+        pendingHotPush = false
     }
     val blurEffects = blurEffectsEnabled()
     val pageColor = pageContainerColor()
@@ -1588,6 +1601,23 @@ fun NotifySettingsScreen(nav: NavState) {
                             title = "新帖推送",
                             summary = "关注的人发新微博时也发一条通知",
                             modifier = Modifier.testTag("notify_new_posts"),
+                        )
+                        SwitchPreference(
+                            checked = hotPush,
+                            onCheckedChange = { want ->
+                                if (!want) {
+                                    applyHotPush(false)
+                                } else if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                                    PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    applyHotPush(true)
+                                } else {
+                                    pendingHotPush = true
+                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            },
+                            title = "微博热点推送",
+                            modifier = Modifier.testTag("notify_hot_push"),
                         )
                         SwitchPreference(
                             checked = specialOnly,

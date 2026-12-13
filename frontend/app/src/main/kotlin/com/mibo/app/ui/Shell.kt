@@ -652,6 +652,14 @@ fun MainShell(nav: NavState) {
         feedSearchQuery = ""
         feedSearchExpanded = true
     }
+    // 热点推送通知点击进来：切回首页并展开搜索面板，热搜榜就在面板里。
+    LaunchedEffect(App.pendingOpenHotSearch) {
+        if (App.pendingOpenHotSearch) {
+            App.consumeOpenHotSearch()
+            nav.setTab(0)
+            openFeedSearch()
+        }
+    }
     val cancelFeedSearch: () -> Unit = {
         keyboard?.hide()
         focusManager.clearFocus()

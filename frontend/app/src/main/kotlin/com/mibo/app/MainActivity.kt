@@ -102,9 +102,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         App.init(this)
         // 通知开关开着的话，打开 App 时顺手把轮询服务拉起来（进程被杀后靠这个恢复）。
-        if (App.settings.notifyEnabled) {
+        if (App.settings.notifyEnabled || App.settings.notifyHotPush) {
             runCatching { com.mibo.app.notify.NotifyPollService.start(this) }
         }
+        if (intent?.getBooleanExtra("mibo.open_hot", false) == true) App.requestOpenHotSearch()
         App.startRoute = intent?.getStringExtra("mibo.route")
         handleDeepLinkIntent(intent)
         super.onCreate(savedInstanceState)
@@ -171,6 +172,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.getBooleanExtra("mibo.open_hot", false)) App.requestOpenHotSearch()
         handleDeepLinkIntent(intent)
     }
 

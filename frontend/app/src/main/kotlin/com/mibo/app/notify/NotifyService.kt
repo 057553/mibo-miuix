@@ -24,6 +24,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val CHANNEL_INTERACTIONS = "mibo_interactions"
+private const val CHANNEL_HOT = "mibo_hot_push"
+private const val HOT_NOTIFICATION_ID = 1006
+private const val HOT_CHECK_PERIOD_MS = 1_800_000L
+private const val KEY_LAST_HOT_CHECK_AT = "last_hot_check_at"
+private const val KEY_HOT_PUSHED_TITLES = "hot_pushed_titles"
+private const val KEY_HOT_BASELINE_DONE = "hot_baseline_done"
 private const val CHANNEL_SERVICE = "mibo_notify_service"
 private const val SERVICE_NOTIFICATION_ID = 1001
 private const val STATE_PREFS = "notify_poll_state"
@@ -63,7 +69,7 @@ class NotifyPollService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         // 从最近任务划掉时 HyperOS 会连前台服务一起杀：排一个 2 秒后的看门狗把自己拉回来。
-        if (runCatching { App.settings.notifyEnabled }.getOrDefault(false)) {
+        if (notifyServiceWanted()) {
             scheduleWatchdog(this, 2_000L)
         }
         super.onTaskRemoved(rootIntent)
@@ -96,6 +102,7 @@ class NotifyPollService : Service() {
 
     private suspend fun pollOnce() {
         if (!App.isRepoReady() || App.repo.guest) return
+        val interactionsOn = runCatching { App.settings.notifyEnabled }.getOrDefault(false)
         // 只推送特别关注：名单走 Repo 缓存；开关关着或名单为空（拉取失败）时不拦截，避免误杀全部通知。
         val specialOnly = runCatching { App.settings.notifySpecialOnly }.getOrDefault(false)
         val specialUids: Set<String> = if (specialOnly) {
@@ -112,7 +119,7 @@ class NotifyPollService : Service() {
             Check("at_comment", "@我", 1004, NotificationTab.AtComment),
         )
         val prefs = getSharedPreferences(STATE_PREFS, MODE_PRIVATE)
-        for (check in checks) {
+        for (check in if (interactionsOn) checks else emptyList()) {
             val page = runCatching { App.repo.notifications(check.tab) }.getOrNull() ?: continue
             // @微博 返回的是微博列表，其余返回通知列表，统一成 (id, 一行文案, 作者 uid)。
             val entries: List<Triple<String, String, String>> = if (check.tab == NotificationTab.AtWeibo) {
@@ -152,7 +159,7 @@ class NotifyPollService : Service() {
             }
         }
         // 新帖推送（单独开关）：顺带查一次关注流，榜首变了就按同样的规则发一条。
-        if (runCatching { App.settings.notifyNewPosts }.getOrDefault(false)) {
+        if (interactionsOn && runCatching { App.settings.notifyNewPosts }.getOrDefault(false)) {
             val items = runCatching { App.repo.friends(null, force = true) }.getOrNull()?.items.orEmpty()
             if (items.isNotEmpty()) {
                 val topId = items.first().id
@@ -174,6 +181,47 @@ class NotifyPollService : Service() {
                 }
             }
         }
+        // 微博热点推送（单独开关）：约每 30 分钟查一次热搜榜，节流在 checkHotPush 内。
+        if (runCatching { App.settings.notifyHotPush }.getOrDefault(false)) {
+            runCatching { checkHotPush(prefs) }
+        }
+    }
+
+    /**
+     * 热点判定：实时热搜榜前 20 名里，带「爆」「沸」标记的，或带「新」标记且进前 10 的，
+     * 或上榜 35 分钟内冲进前 5 的，算新热点。已推送词条持久化去重，每轮最多推排名最靠前
+     * 的一条。首次开启先把当下候选全部记入去重表，只推最热一条，避免一开就连环刷屏。
+     * 无网或接口失败直接静默，下一轮再试。
+     */
+    private suspend fun checkHotPush(prefs: android.content.SharedPreferences) {
+        val now = System.currentTimeMillis()
+        val lastCheckAt = prefs.getLong(KEY_LAST_HOT_CHECK_AT, 0L)
+        if (now - lastCheckAt < HOT_CHECK_PERIOD_MS) return
+        prefs.edit().putLong(KEY_LAST_HOT_CHECK_AT, now).apply()
+        val items = runCatching { App.repo.hot() }.getOrNull().orEmpty()
+        if (items.isEmpty()) return
+        val candidates = items.filter { item ->
+            !item.pinned && item.rank in 1..20 && (
+                item.label.contains("爆") || item.label.contains("沸") ||
+                    (item.label.contains("新") && item.rank <= 10) ||
+                    (item.onboardAt > 0L && now - item.onboardAt <= 35 * 60_000L && item.rank <= 5)
+                )
+        }.sortedBy { it.rank }
+        if (candidates.isEmpty()) return
+        val pushed = prefs.getStringSet(KEY_HOT_PUSHED_TITLES, emptySet())?.toMutableSet() ?: mutableSetOf()
+        val fresh = candidates.filter { it.title !in pushed }
+        val pick = fresh.firstOrNull() ?: return
+        if (!prefs.getBoolean(KEY_HOT_BASELINE_DONE, false)) {
+            pushed.addAll(candidates.map { it.title })
+            prefs.edit().putBoolean(KEY_HOT_BASELINE_DONE, true)
+                .putStringSet(KEY_HOT_PUSHED_TITLES, pushed).apply()
+        } else {
+            pushed.add(pick.title)
+            // 去重表封顶：超量时只留本轮候选，避免无限增长。
+            val trimmed = if (pushed.size > 300) candidates.map { it.title }.toSet() else pushed
+            prefs.edit().putStringSet(KEY_HOT_PUSHED_TITLES, trimmed).apply()
+        }
+        postHotNotification(this, pick.title, pick.rank, pick.label, pick.heat)
     }
 
     companion object {
@@ -187,7 +235,7 @@ class NotifyPollService : Service() {
 
         /** 开关变化后调用：开则拉起服务，关则停掉。 */
         fun sync(context: Context) {
-            if (runCatching { App.settings.notifyEnabled }.getOrDefault(false)) start(context) else stop(context)
+            if (notifyServiceWanted()) start(context) else stop(context)
         }
 
         /**
@@ -218,7 +266,7 @@ class NotifyPollService : Service() {
 class NotifyWatchdogReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         runCatching {
-            if (!App.settings.notifyEnabled) return
+            if (!notifyServiceWanted()) return
             val prefs = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
             val lastPollAt = prefs.getLong(KEY_LAST_POLL_AT, 0L)
             val intervalSec = runCatching { App.settings.notifyIntervalSeconds }.getOrDefault(60).coerceIn(10, 3600)
@@ -236,13 +284,16 @@ class NotifyBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         runCatching {
-            if (App.settings.notifyEnabled) {
+            if (notifyServiceWanted()) {
                 NotifyPollService.start(context)
                 NotifyPollService.scheduleWatchdog(context)
             }
         }
     }
 }
+
+private fun notifyServiceWanted(): Boolean =
+    runCatching { App.settings.notifyEnabled || App.settings.notifyHotPush }.getOrDefault(false)
 
 private fun plainText(html: String): String =
     runCatching { Html.fromHtml(html, Html.FROM_HTML_MODE_LEGACY).toString() }
@@ -255,6 +306,11 @@ private fun ensureChannels(context: Context) {
     manager.createNotificationChannel(
         NotificationChannel(CHANNEL_INTERACTIONS, "互动通知", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "新的赞、评论和 @"
+        },
+    )
+    manager.createNotificationChannel(
+        NotificationChannel(CHANNEL_HOT, "微博热点", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "热搜榜新热点词条"
         },
     )
     manager.createNotificationChannel(
@@ -278,10 +334,14 @@ private fun openAppIntent(context: Context): PendingIntent {
 
 private fun buildServiceNotification(context: Context): Notification {
     val seconds = runCatching { App.settings.notifyIntervalSeconds }.getOrDefault(60)
+    val interactionsOn = runCatching { App.settings.notifyEnabled }.getOrDefault(false)
     return Notification.Builder(context, CHANNEL_SERVICE)
         .setSmallIcon(android.R.drawable.ic_popup_reminder)
         .setContentTitle("Mibo 通知监测运行中")
-        .setContentText("每 $seconds 秒检查一次新的赞、评论和 @")
+        .setContentText(
+            if (interactionsOn) "每 $seconds 秒检查一次新的赞、评论和 @"
+            else "约每 30 分钟检查一次微博热搜热点",
+        )
         .setOngoing(true)
         .setContentIntent(openAppIntent(context))
         .build()
@@ -305,4 +365,37 @@ private fun postInteractionNotification(
         .setContentIntent(openAppIntent(context))
         .build()
     context.getSystemService(NotificationManager::class.java)?.notify(notificationId, notification)
+}
+
+private fun openHotIntent(context: Context): PendingIntent {
+    val intent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        putExtra("mibo.open_hot", true)
+    }
+    return PendingIntent.getActivity(
+        context,
+        HOT_NOTIFICATION_ID,
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+}
+
+private fun postHotNotification(
+    context: Context,
+    title: String,
+    rank: Int,
+    label: String,
+    heat: String,
+) {
+    ensureChannels(context)
+    val head = listOf("热搜第 $rank 名", label, heat).filter { it.isNotBlank() }.joinToString(" · ")
+    val notification = Notification.Builder(context, CHANNEL_HOT)
+        .setSmallIcon(android.R.drawable.ic_popup_reminder)
+        .setContentTitle("微博热点：$title")
+        .setContentText(head)
+        .setStyle(Notification.BigTextStyle().bigText("$title\n$head"))
+        .setAutoCancel(true)
+        .setContentIntent(openHotIntent(context))
+        .build()
+    context.getSystemService(NotificationManager::class.java)?.notify(HOT_NOTIFICATION_ID, notification)
 }
