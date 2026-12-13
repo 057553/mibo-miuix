@@ -199,6 +199,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -2462,30 +2463,48 @@ fun FloatingBottomBar(
         // 按住拖动时指示胶囊实时跟手（液态拖拽）：dragTarget 是手指换算出的连续
         // 条目位置（格为单位），用硬弹簧追赶产生速度拉伸；松手结算后由
         // selectedPos 的弹簧落到目标条目，取消/滑出则弹回原选中位。
-        var dragTarget by remember { mutableStateOf<Float?>(null) }
+        // 拖动目标只写不读（组合期不读它）：手指每动一次只更新这个浮点状态，
+        // 不触发整栏重组；追赶弹簧由下方单个协程按帧积分，不再每次移动都
+        // 重启 animateTo（重启会清速度、跳帧，是拖动卡顿主因）。
+        val dragTarget = remember { mutableFloatStateOf(Float.NaN) }
+        var dragging by remember { mutableStateOf(false) }
+        // 拖动速度拉伸量，绘制层读取；非拖动时由落位弹簧速度在绘制层现算。
+        val dragStretch = remember { mutableFloatStateOf(0f) }
         val barScope = rememberCoroutineScope()
         LaunchedEffect(selectedPos) {
-            if (selectedPos >= 0 && dragTarget == null) {
+            if (selectedPos >= 0 && !dragging) {
                 indicatorPos.animateTo(
                     selectedPos.toFloat(),
                     spring(dampingRatio = 0.72f, stiffness = 300f),
                 )
             }
         }
-        LaunchedEffect(dragTarget) {
-            dragTarget?.let { target ->
-                indicatorPos.animateTo(
-                    target,
-                    spring(dampingRatio = 0.9f, stiffness = 1500f),
-                )
+        LaunchedEffect(dragging) {
+            if (!dragging) return@LaunchedEffect
+            // 与原硬弹簧同参数（stiffness 1500、阻尼比 0.9）半隐式积分，
+            // 速度连续保留，拉伸手感不变；snapTo 只通知绘制层读数。
+            var pos = indicatorPos.value
+            var vel = indicatorPos.velocity
+            var lastNanos = withFrameNanos { it }
+            while (true) {
+                val now = withFrameNanos { it }
+                val dt = ((now - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                lastNanos = now
+                val target = dragTarget.floatValue
+                if (!target.isNaN()) {
+                    val accel = 1500f * (target - pos) - 69.7f * vel
+                    vel += accel * dt
+                    pos += vel * dt
+                    dragStretch.floatValue = (abs(vel) * 0.10f).coerceAtMost(0.45f)
+                    indicatorPos.snapTo(pos)
+                }
             }
         }
         val indicatorAlpha by animateFloatAsState(
-            targetValue = if (selectedPos >= 0 || dragTarget != null) 1f else 0f,
+            targetValue = if (selectedPos >= 0 || dragging) 1f else 0f,
             animationSpec = spring(dampingRatio = 0.85f, stiffness = 400f),
             label = "indicatorAlpha",
         )
-        val indicatorStretch = (abs(indicatorPos.velocity) * 0.10f).coerceAtMost(0.45f)
         // 液态按压：按下时整条胶囊朝手指胀大、松开弹簧回弹（iOS 标志性动作）。
         // 只在 Initial pass 观察 down/up，不消费任何事件，条目 combinedClickable
         // 与 bottomBarSwipeSelect 横滑照常结算。progress 同时喂给液态玻璃面板
@@ -2498,16 +2517,25 @@ fun FloatingBottomBar(
         )
         val barRow: @Composable () -> Unit = {
           Box {
+            val indicatorStepPx = with(LocalDensity.current) { (itemWidth + 4.dp).toPx() }
             Box(
                 Modifier
-                    .offset(x = (itemWidth + 4.dp) * indicatorPos.value - itemWidth * indicatorStretch / 2)
-                    .width(itemWidth * (1f + indicatorStretch))
+                    // offset 用 lambda 版：位置状态只在布局阶段读，不进组合；
+                    // 宽度恒定、拉伸走 graphicsLayer scaleX（绕中心胀），
+                    // 拖动每帧零重组、零重排。
+                    .offset { IntOffset((indicatorStepPx * indicatorPos.value).roundToInt(), 0) }
+                    .width(itemWidth)
                     .height(44.dp)
                     .align(Alignment.CenterStart)
                     .graphicsLayer {
+                        val stretch = if (dragging) {
+                            dragStretch.floatValue
+                        } else {
+                            (abs(indicatorPos.velocity) * 0.10f).coerceAtMost(0.45f)
+                        }
                         // 滑动拉伸压扁与按压胀大叠加；当前页不在横栏时 alpha 淡出。
-                        scaleX = 1f + 0.06f * barPressProgress
-                        scaleY = (1f - indicatorStretch * 0.35f) *
+                        scaleX = (1f + stretch) * (1f + 0.06f * barPressProgress)
+                        scaleY = (1f - stretch * 0.35f) *
                             (1f + 0.10f * barPressProgress)
                         alpha = indicatorAlpha
                     }
@@ -2519,9 +2547,14 @@ fun FloatingBottomBar(
                 modifier = Modifier.bottomBarSwipeSelect(
                     itemCount = primaryItems.size,
                     onHoverChange = { swipeHover.value = it },
-                    onDragPosition = { dragTarget = it },
+                    onDragPosition = {
+                        dragTarget.floatValue = it
+                        if (!dragging) dragging = true
+                    },
                     onDragEnd = { target ->
-                        dragTarget = null
+                        dragging = false
+                        dragTarget.floatValue = Float.NaN
+                        dragStretch.floatValue = 0f
                         // 取消/滑出、或落回原选中项：弹回原位；落到新项则等
                         // selectedPos 变化的弹簧落位，避免先回退再前进。
                         if ((target == null || target == selectedPos) && selectedPos >= 0) {
