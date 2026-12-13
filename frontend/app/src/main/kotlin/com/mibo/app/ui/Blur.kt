@@ -167,12 +167,18 @@ fun rememberListScrollFraction(listState: LazyListState): () -> Float {
 }
 
 
-/** 材质层尺寸：默认铺满（让出状态栏）；[statusBarOnly] 时只覆盖状态栏区域本身。 */
+/**
+ * 材质层尺寸：默认铺满（让出状态栏）；[statusBarOnly] 时只覆盖状态栏区域本身；
+ * [fullBar] 时铺满整幅顶栏（含状态栏），三套主题共用同一范围。
+ */
 private fun BoxScope.materialLayerSize(
     statusBarTop: Dp,
     statusBarOnly: Boolean,
+    fullBar: Boolean = false,
 ): Modifier =
-    if (statusBarOnly) {
+    if (fullBar) {
+        Modifier.matchParentSize()
+    } else if (statusBarOnly) {
         // 模糊盖状态栏区域：时钟/电量下方帖子被模糊；胶囊上方间隙与下方
         // 都不再有模糊带（用户更正：带子整条去掉，要的是状态栏模糊）。
         Modifier.fillMaxWidth().height(statusBarTop)
@@ -216,7 +222,9 @@ fun AppBarSurface(
     // 材质只覆盖状态栏区域本身（用户更正定）：胶囊上方间隙与下方都不模糊、
     // 帖子清晰滚过，胶囊本身的系统玻璃由胶囊组件自带、不受此影响。
     materialStatusBarOnly: Boolean = false,
-    // 液态玻璃时材质铺满整幅顶栏（详情顶栏用）；默认仍只覆盖状态栏区域。
+    // 材质铺满整幅顶栏（详情/主页顶栏用）：液态、高透、Miuix、实色回退
+    // 四条路径同范围，非液态不再只有状态栏一截模糊、正文透过标题行。
+    // 参数名沿用旧名，避免调用点改名 churn。
     liquidFullBar: Boolean = false,
     // 状态栏渐变衬底：深色帖子图滚到状态栏下时，黑色时钟/图标看不清；
     // 顶部实色渐变到透明，随滚动雾面 alpha 渐入，静止不显。
@@ -240,7 +248,7 @@ fun AppBarSurface(
         val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
         Box(modifier) {
             if (statusBarScrim) StatusBarScrim(containerColor, statusBarTop, scrollFraction)
-            Box(materialLayerSize(statusBarTop, materialStatusBarOnly)) {
+            Box(materialLayerSize(statusBarTop, materialStatusBarOnly, liquidFullBar)) {
             SystemGlassBackground(
                 cornerRadius = cornerRadius,
                 isDark = isDark,
@@ -267,10 +275,7 @@ fun AppBarSurface(
         val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
         Box(modifier) {
             if (statusBarScrim) StatusBarScrim(containerColor, statusBarTop, scrollFraction)
-            Box(
-                if (liquidFullBar) Modifier.matchParentSize()
-                else materialLayerSize(statusBarTop, materialStatusBarOnly),
-            ) {
+            Box(materialLayerSize(statusBarTop, materialStatusBarOnly, liquidFullBar)) {
                 Box(
                     Modifier
                         .matchParentSize()
@@ -295,7 +300,7 @@ fun AppBarSurface(
         // 滑杆等于没生效（v2.32 修复）。提白改固定小浓度，只保可读性。
         Box(modifier) {
             if (statusBarScrim) StatusBarScrim(containerColor, statusBarTop, scrollFraction)
-            Box(materialLayerSize(statusBarTop, materialStatusBarOnly)) {
+            Box(materialLayerSize(statusBarTop, materialStatusBarOnly, liquidFullBar)) {
             Box(
                 Modifier
                     .matchParentSize()
@@ -329,7 +334,7 @@ fun AppBarSurface(
         if (statusBarScrim) StatusBarScrim(containerColor, statusBarTop, scrollFraction)
         Box(
             Modifier
-                .then(materialLayerSize(statusBarTop, materialStatusBarOnly))
+                .then(materialLayerSize(statusBarTop, materialStatusBarOnly, liquidFullBar))
                 .drawBehind {
                     // 无玻璃时实色也要跟随透明度滑杆，否则滑杆在此分支完全没生效。
                     val alpha = scrollFraction().coerceIn(0f, 1f) * App.settings.barGlassAlpha
