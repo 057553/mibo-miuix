@@ -57,8 +57,8 @@ fun Modifier.liquidGlassPanel(
     val tintAlpha = (App.settings.barGlassAlpha * 0.18f).coerceIn(0f, 0.18f)
     val tint = if (isDark) Color.Black else Color.White
     val press = pressProgress.coerceIn(0f, 1f)
-    // 新标定：滑杆 100% = 旧 50% 强度，实际折射倍率 = 滑杆值 × 0.5。
-    val refraction = App.settings.liquidGlassRefraction.coerceIn(0.5f, 2f) * 0.5f
+    // 现标定：滑杆 100% = 上一标定 60% 强度（最初定版 30%），实际折射倍率 = 滑杆值 × 0.3。
+    val refraction = App.settings.liquidGlassRefraction.coerceIn(0.5f, 2f) * 0.3f
     return drawBackdrop(
         backdrop = backdrop,
         shape = { RoundedCornerShape(cornerRadius) },

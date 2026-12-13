@@ -336,17 +336,22 @@ class Settings(context: Context) {
         private set
 
     /**
-     * 液态玻璃折射率（0.5–2.0，滑杆显示 50%–200%）：新标定下 100%（默认 1.0）
-     * = 旧标定 50% 的折射强度，实际折射倍率 = 本值 × 0.5（见 LiquidGlass）。
-     * 旧键存的是旧标定值，首次读到时 ×2 换算迁移到新键并钳到范围内，强度不突变。
+     * 液态玻璃折射率（0.5–2.0，滑杆显示 50%–200%）：现标定下 100%（默认 1.0）
+     * = 上一标定 60% 的折射强度 = 最初定版 30%，实际折射倍率 = 本值 × 0.3（见 LiquidGlass）。
+     * v2 键存上一标定值，首次读到时 ×(100/60) 换算迁移到 v3 并钳到范围内，强度不突变；
+     * 更旧的无后缀键先 ×2 到上一标定再同法换算。
      */
     var liquidGlassRefraction by mutableFloatStateOf(
         when {
+            sp.contains("liquid_glass_refraction_v3") ->
+                sp.getFloat("liquid_glass_refraction_v3", 1f)
             sp.contains("liquid_glass_refraction_v2") ->
-                sp.getFloat("liquid_glass_refraction_v2", 1f)
+                (sp.getFloat("liquid_glass_refraction_v2", 0.6f) * (100f / 60f)).also {
+                    sp.edit().putFloat("liquid_glass_refraction_v3", it.coerceIn(0.5f, 2f)).apply()
+                }
             sp.contains("liquid_glass_refraction") ->
-                (sp.getFloat("liquid_glass_refraction", 0.5f) * 2f).also {
-                    sp.edit().putFloat("liquid_glass_refraction_v2", it.coerceIn(0.5f, 2f)).apply()
+                (sp.getFloat("liquid_glass_refraction", 0.3f) * 2f * (100f / 60f)).also {
+                    sp.edit().putFloat("liquid_glass_refraction_v3", it.coerceIn(0.5f, 2f)).apply()
                 }
             else -> 1f
         }.coerceIn(0.5f, 2f),
@@ -682,7 +687,7 @@ class Settings(context: Context) {
     fun applyLiquidGlassRefraction(value: Float) {
         val clamped = value.coerceIn(0.5f, 2f)
         liquidGlassRefraction = clamped
-        sp.edit().putFloat("liquid_glass_refraction_v2", clamped).apply()
+        sp.edit().putFloat("liquid_glass_refraction_v3", clamped).apply()
     }
 
     fun applyBarOffsetX(value: Float) {

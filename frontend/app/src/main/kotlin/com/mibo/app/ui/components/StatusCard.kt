@@ -63,9 +63,12 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
 import com.mibo.app.App
 import com.mibo.app.data.BigPicInfo
 import com.mibo.app.data.Pic
+import com.mibo.app.data.ProbeLog
 import com.mibo.app.data.FollowTags
 import com.mibo.app.data.Membership
 import com.mibo.app.data.Status
@@ -897,6 +900,27 @@ private fun BigPicCard(
     }
 }
 
+/**
+ * GIF 探针轮：gif 图显式 allowHardware(false)（动画 drawable 不能走硬件位图），
+ * 加载成功后把 painter/image 实际类型记进探针日志，定案动画有没有启动。
+ */
+@Composable
+private fun gifAwareModel(pic: Pic, url: String): Any {
+    val context = LocalContext.current
+    if (!pic.isGif && !url.substringBefore('?').endsWith(".gif", ignoreCase = true)) return url
+    return androidx.compose.runtime.remember(url) {
+        ImageRequest.Builder(context).data(url).allowHardware(false)
+            .listener(onSuccess = { _, result ->
+                ProbeLog.appendText(
+                    "gif_loaded",
+                    "url=${url.substringBefore('?')} image=${result.image::class.java.name} " +
+                        "source=${result.dataSource}",
+                )
+            })
+            .build()
+    }
+}
+
 @Composable
 fun ImageGrid(
     pics: List<Pic>,
@@ -938,6 +962,9 @@ fun ImageGrid(
                     onClick = {
                         if (pic.isVideo) {
                             onVideo(VideoInfo(pic.videoTitle, pic.large.ifBlank { pic.thumb }, pic.videoUrl))
+                        } else if (pic.isGif && pic.gifVideo.isNotBlank()) {
+                            // GIF 动图本体不动时的兜底：接口给了 mp4 通道就走视频播放。
+                            onVideo(VideoInfo("", pic.thumb, pic.gifVideo))
                         } else {
                             onImage(pics, 0)
                         }
@@ -950,7 +977,7 @@ fun ImageGrid(
                 ),
         ) {
             AsyncImage(
-                model = pic.large,
+                model = gifAwareModel(pic, pic.large),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alignment = if (isLong) Alignment.TopCenter else Alignment.Center,
@@ -1016,6 +1043,8 @@ fun ImageGrid(
                                     onClick = {
                                         if (pic.isVideo) {
                                             onVideo(VideoInfo(pic.videoTitle, pic.large.ifBlank { pic.thumb }, pic.videoUrl))
+                                        } else if (pic.isGif && pic.gifVideo.isNotBlank()) {
+                                            onVideo(VideoInfo("", pic.thumb, pic.gifVideo))
                                         } else {
                                             onImage(pics, index)
                                         }
@@ -1031,7 +1060,7 @@ fun ImageGrid(
                                 ),
                         ) {
                             AsyncImage(
-                                model = shown,
+                                model = gifAwareModel(pic, shown),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 alignment = if (isLong) Alignment.TopCenter else Alignment.Center,

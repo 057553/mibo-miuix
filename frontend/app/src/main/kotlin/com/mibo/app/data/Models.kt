@@ -246,6 +246,10 @@ data class Pic(
     val durationSec: Int = 0,
     /** 为 true 时看图页与保存直接沿用原始卡片/签名地址，不再把路径段改写成 `/large/`。 */
     val preserveUrl: Boolean = false,
+    /** 接口标记为 GIF（type=gif 或地址 .gif）：列表/详情应直接播动图。 */
+    val isGif: Boolean = false,
+    /** GIF 附带的 mp4 通道（type=gif 时的 video 字段）：动图本体不动时的兜底播放地址。 */
+    val gifVideo: String = "",
 ) {
     val isLive: Boolean get() = live.isNotBlank()
     val isVideo: Boolean get() = videoUrl.isNotBlank()
@@ -317,6 +321,24 @@ internal fun picsOf(o: JSONObject): List<Pic> {
     }
 }
 
+// GIF 探针（2026-12-13 三轮未愈上探针）：每张 pic 首次解析时记录原始字段，
+private val gifProbeSeen = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+private fun probePic(p: JSONObject, thumb: String, large: String, isGif: Boolean) {
+    val pid = p.str("pid")
+    val key = pid.ifBlank { large }
+    if (key.isBlank() || !gifProbeSeen.add(key)) return
+    if (gifProbeSeen.size > 300) return
+    val keys = buildList { val it = p.keys(); while (it.hasNext()) add(it.next()) }
+    ProbeLog.appendText(
+        "gif_pic",
+        "type=${p.str("type")} pid=$pid isGif=$isGif keys=${keys.joinToString(",")} " +
+            "url=${p.str("url").substringBefore('?')} thumb=${thumb.substringBefore('?')} " +
+            "large=${large.substringBefore('?')} video=${p.str("video").substringBefore('?')} " +
+            "videoSrc=${p.str("videoSrc").substringBefore('?')}",
+    )
+}
+
 private fun picOf(p: JSONObject): Pic? {
     val large = p.optJSONObject("large") ?: p.optJSONObject("largest") ?: p.optJSONObject("original") ?: p.optJSONObject("mw2000")
     val thumbObj = p.optJSONObject("bmiddle") ?: p.optJSONObject("thumbnail") ?: p.optJSONObject("orj360")
@@ -355,6 +377,15 @@ private fun picOf(p: JSONObject): Pic? {
     // GIF 的 bmiddle/orj360 缩略图是静态预览帧，网格与详情页加载 thumb 就会不动；
     // 动图只在 largest/large 变体上，thumb 直接沿用 large，列表与详情一致播放。
     val shownThumbUrl = if (isGifPic) largeUrl else thumbUrl
+    val gifVideoUrl = if (isGifPic) {
+        listOf(p.str("video"), p.str("videoSrc"), p.str("video_hd"))
+            .firstOrNull { it.substringBefore('?').endsWith(".mp4", ignoreCase = true) }
+            ?.let { if (it.startsWith("//")) "https:$it" else it }
+            .orEmpty()
+    } else {
+        ""
+    }
+    probePic(p, shownThumbUrl, largeUrl, isGifPic)
     if (thumbUrl.isBlank() && large == null && videoInfo == null) return null
     val liveUrl = if (videoInfo == null) liveVideoUrl(p) else ""
     // 客户端通道的图片评论会在 `pics` 里塞一条占位项（`{"pid": null, "url": ".../orj360/&690"}`），
@@ -376,6 +407,8 @@ private fun picOf(p: JSONObject): Pic? {
         videoOid = videoInfo?.oid.orEmpty(),
         videoAltUrl = videoInfo?.altUrl.orEmpty(),
         durationSec = videoInfo?.durationSec ?: 0,
+        isGif = isGifPic,
+        gifVideo = gifVideoUrl,
     )
 }
 
