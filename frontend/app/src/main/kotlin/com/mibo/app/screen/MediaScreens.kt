@@ -600,6 +600,11 @@ fun ImageViewerScreen(
         origins.beginViewing(viewerOwner, if (transitionExiting && !hasThumb) null else current)
     }
     DisposableEffect(viewerOwner) { onDispose { origins.endViewing(viewerOwner) } }
+    // 查看器期间窗口回 SDR 色彩模式，免得 HDR 把图片压暗发灰（见 App.mediaViewerCount）。
+    DisposableEffect(Unit) {
+        App.onMediaViewerOpened()
+        onDispose { App.onMediaViewerClosed() }
+    }
 
     ViewerSystemBars(visible = chrome)
 
@@ -2858,6 +2863,11 @@ private fun PlayerSeekBar(
 
 @Composable
 fun VideoScreen(nav: NavState, url: String, title: String, isLive: Boolean = false, altUrl: String = "", oid: String = "") {
+    // SDR 视频同理：查看期间窗口回 SDR 色彩模式（见 App.mediaViewerCount）。
+    DisposableEffect(Unit) {
+        App.onMediaViewerOpened()
+        onDispose { App.onMediaViewerClosed() }
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val liveRequested = remember(url, isLive) { isLive || isWeiboLiveLink(url) }

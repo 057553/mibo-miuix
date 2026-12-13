@@ -81,13 +81,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applyHdrColorMode() {
-        if (!App.settings.hdrGlassHighlight) {
+        // 图片/视频查看器在场时保持 SDR：HDR 窗口压暗 SDR 媒体（见 App.mediaViewerCount）。
+        if (!App.settings.hdrGlassHighlight || App.mediaViewerOpen) {
             window.colorMode = ActivityInfo.COLOR_MODE_DEFAULT
             return
         }
         window.colorMode = ActivityInfo.COLOR_MODE_DEFAULT
         window.decorView.post {
-            if (App.settings.hdrGlassHighlight) {
+            if (App.settings.hdrGlassHighlight && !App.mediaViewerOpen) {
                 window.colorMode = ActivityInfo.COLOR_MODE_HDR
                 applyHdrHeadroom()
             }
@@ -126,9 +127,11 @@ class MainActivity : ComponentActivity() {
                 // HDR 玻璃高光：窗口切 HDR 色彩模式，玻璃框描边才能画出超过
                 // SDR 白的亮度；关掉回默认。普通内容仍映射在 SDR 区间。
                 val hdrHighlight = App.settings.hdrGlassHighlight
+                // 查看器打开/关闭都会改这个计数、触发重组，SideEffect 随即切色彩模式。
+                val mediaViewerOpen = App.mediaViewerOpen
                 val dark = isDarkTheme()
                 SideEffect {
-                    window.colorMode = if (hdrHighlight) {
+                    window.colorMode = if (hdrHighlight && !mediaViewerOpen) {
                         ActivityInfo.COLOR_MODE_HDR
                     } else {
                         ActivityInfo.COLOR_MODE_DEFAULT

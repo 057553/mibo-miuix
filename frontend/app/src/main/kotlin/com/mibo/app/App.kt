@@ -126,6 +126,25 @@ object App {
     var feedVersion by mutableIntStateOf(0)
         private set
 
+    /**
+     * 图片/视频查看器打开计数（嵌套打开不提前恢复）。查看器在场时 MainActivity
+     * 把窗口切回 COLOR_MODE_DEFAULT：HDR 窗口会把 SDR 图片整体压暗发灰、截图
+     * 色调映射更明显（用户真机对比预览与相册点名），headroom 钳制也压不住；
+     * 查看器里没有玻璃高光要亮，关掉零损失，退出后按设置恢复 HDR。
+     */
+    var mediaViewerCount by mutableIntStateOf(0)
+        private set
+
+    val mediaViewerOpen: Boolean get() = mediaViewerCount > 0
+
+    fun onMediaViewerOpened() {
+        mediaViewerCount++
+    }
+
+    fun onMediaViewerClosed() {
+        mediaViewerCount = (mediaViewerCount - 1).coerceAtLeast(0)
+    }
+
     /** `am start --es mibo.route main` 可跳过登录判断直接进主页（调试用）。 */
     var startRoute: String? = null
 
