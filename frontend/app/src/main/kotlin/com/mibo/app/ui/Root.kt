@@ -37,7 +37,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -615,7 +617,7 @@ fun MiboPredictiveBackHandler(nav: NavState) {
                         if (entry.expand) {
                             // Same seam as the commit: the spring takes the page over at
                             // the speed the finger left it travelling, not from rest.
-                            entry.progress.animateTo(1f, ExpandRevealSpring, initialVelocity = progressVelocity)
+                            entry.progress.animateTo(1f, CardTransformSpring, initialVelocity = progressVelocity)
                         } else {
                             entry.progress.animateTo(1f, tween(180, easing = ExpandEasing))
                         }
@@ -681,6 +683,10 @@ private fun RouteLayer(
             }
         )
         .graphicsLayer {
+            // 卡片详情的退路：卡片不在屏上时上层改为横滑，这一层跟着做同样的 1/4 视差。
+            if (belowTop && top != null && top.expand && expandFallsBackToSlide(top, size.width, size.height)) {
+                translationX = -drawnProgress(topProgress()) * widthPx / RouteParallaxDivisor
+            }
             if (slide) {
                 translationX = when {
                     isTop -> (1f - progress()) * widthPx
@@ -726,18 +732,22 @@ private fun RouteLayer(
 }
 
 /**
- * The card reveal, modelled on Sonara's capsule reveal (r33): the page itself never
- * moves. It sits at its final full-screen layout from the first frame — no scaling, no
- * translation, no fade, no reflow — and the only thing progress drives is a clip window.
- * The window is as wide as the screen from the first frame and grows out of the tapped
- * card's vertical span only — up and down, never sideways — until it is the full
- * screen, its corner radius shrinking from the card's to zero. The way back is the same
- * window settling back onto the same span. The page's pixels are final at every moment
- * it is drawn — never at two sizes, never relaid out mid-flight. It is not, however,
- * drawn from the first frame: the frozen card snapshot holds the window alone for the
- * first beat (see the draw block below), because the page's own copy of the post would
- * otherwise sit beside the card's copy for the whole growth. The handover between the
- * two is a one-frame cut, the same line in both directions.
+ * 卡片 ⇄ 正文的容器变换（container transform）。
+ *
+ * 旧做法只让一个与屏同宽的裁剪窗口沿卡片上下边缘纵向长开，正文从第一帧起就停在最终布局里：
+ * 卡片在列表顶部时，窗口几乎一开始就和正文重叠，用户看到的只是顶栏淡入、像一次交叉淡化；
+ * 回程在「快照 / 正文」一帧切换的瞬间，正文里那份博文与卡片位置差一截，末尾明显一跳。
+ *
+ * 现在：窗口从卡片的完整矩形（含左右内缩）长到全屏，圆角由卡片的收到 0；窗口里的内容随窗口
+ * 等比缩放（按宽度贴合、顶边对齐），卡片快照先淡出、正文再淡入（fade-through，二者不同时
+ * 半透明叠在一起，也不会透出底下 feed 的字）；底页同步压一层暗色遮罩。回程是同一根弹簧倒着走，
+ * 落点用出场那一刻冻结的卡片矩形，并把 [ExpandExitLandedProgress] 以下映射为「正好是卡片」，
+ * 条目移出栈的那一帧屏幕上没有任何变化。
+ *
+ * 卡片完全不在屏上（打开期间被滚走 / 刷新掉）时没有可落的矩形，退回 MIUI 式横滑：本页从右侧
+ * 滑入滑出，底页做 1/4 视差（见 RouteLayer），遮罩照旧。
+ *
+ * 所有逐帧量都只在 graphicsLayer / draw 阶段读取，动画期间不触发重组。
  */
 @Composable
 private fun ExpandLayer(
@@ -756,78 +766,101 @@ private fun ExpandLayer(
     val bounds = (if (exiting) entry.exitBounds else null) ?: origin.bounds ?: return
     val surface = pageContainerColor()
     val cardRadiusPx = with(LocalDensity.current) { origin.cornerRadius.toPx() }
+    val snapshotPaint = remember { Paint() }
 
     Box(
         Modifier
             .fillMaxSize()
             .drawBehind {
-                // Only while the page grows over the one it came from. On the way out the
-                // page underneath is exactly what the user is returning to, and dimming it
-                // made the reveal land on a brighter screen than the one the gesture showed.
-                if (!exiting) {
-                    drawRect(Color.Black, alpha = 0.3f * progress())
-                }
+                // 底页遮罩：两个方向都跟同一个进度走，回到卡片时正好归零，不会闪一下。
+                drawRect(Color.Black, alpha = ScrimMaxAlpha * drawnProgress(progress()))
             }
     ) {
         Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val p = progress()
-                    val anchor = visibleAnchor(bounds, size.width.toFloat(), size.height.toFloat())
-                    when {
-                        // The card is nowhere on screen (the list scrolled it away while
-                        // the page was open): there is no rect to grow from or land on,
-                        // so the page simply fades with progress instead of revealing.
-                        anchor == null -> alpha = p
-                        p < 1f || offset() != Offset.Zero -> {
-                            shape = RevealWindowShape(
-                                revealRect(anchor, size.width.toFloat(), size.height.toFloat(), p, offset()),
-                                cardRadiusPx * (1f - p),
-                            )
-                            clip = true
-                        }
+                    val p = drawnProgress(progress())
+                    val w = size.width
+                    val h = size.height
+                    val anchor = visibleAnchor(bounds, w, h)
+                    if (anchor == null) {
+                        // 无卡片可依：整页从右侧横滑进出（底页视差见 RouteLayer）。
+                        translationX = (1f - p) * w
+                        return@graphicsLayer
+                    }
+                    translationX = 0f
+                    if (p < 1f || offset() != Offset.Zero) {
+                        shape = RevealWindowShape(
+                            transformRect(bounds, w, h, p, offset()),
+                            cardRadiusPx * (1f - p),
+                        )
+                        clip = true
+                    } else {
                         // Settled: the window is the whole screen and the page is opaque,
                         // so the clip would cut nothing.
-                        else -> clip = false
+                        clip = false
                     }
                 }
-                // One of two faces, decided by a single progress read in this one draw
-                // block, so the swap lands inside one frame in both directions: while the
-                // frozen card snapshot lives, the page is not drawn at all — the window
-                // shows the snapshot at the card's own size in its own place, and the
-                // window's margins around it stay transparent so the page underneath
-                // shows through. Once the window has outgrown the card, the snapshot is
-                // gone and the window shows the page alone. The two faces never share a
-                // frame: the detail page lays the same post out again near the top of
-                // the screen, so any growth of the window past the card exposed that
-                // second copy beside the frozen card for as long as both were drawn —
-                // the same text readable twice in one frame, in both directions.
                 .drawWithContent {
-                    val p = progress()
+                    val p = drawnProgress(progress())
                     val anchor = visibleAnchor(bounds, size.width, size.height)
-                    if (anchor != null && p < snapshotCutProgress(anchor, size.height)) {
-                        withTransform({ translate(bounds.left, bounds.top) }) {
+                    if (anchor == null) {
+                        drawContent()
+                        return@drawWithContent
+                    }
+                    val window = transformRect(bounds, size.width, size.height, p, offset())
+                    // 窗口底色：不透明，底页的字一个像素都透不上来。
+                    drawRect(surface, topLeft = window.topLeft, size = window.size)
+                    // 正文（内层 graphicsLayer 自带缩放与淡入）。
+                    if (contentAlpha(p) > 0f) drawContent()
+                    // 卡片快照叠在最上面先淡出：按窗口宽度等比缩放、顶边对齐。
+                    val a = snapshotAlpha(p)
+                    val layerSize = origin.layer.size
+                    if (a > 0f && layerSize.width > 0 && layerSize.height > 0 && bounds.width > 0f) {
+                        val k = window.width / bounds.width
+                        withTransform({
+                            translate(window.left, window.top)
+                            scale(k, k, pivot = Offset.Zero)
+                        }) {
+                            if (a < 1f) {
+                                snapshotPaint.alpha = a
+                                drawContext.canvas.saveLayer(Rect(Offset.Zero, bounds.size), snapshotPaint)
+                            }
                             // The card's surface is a translucent tint that the snapshot
                             // carries without a base; filling the page tone behind it
                             // keeps the card the same tone as in the list.
                             drawRect(surface, size = bounds.size)
-                            val layerSize = origin.layer.size
-                            if (layerSize.width > 0 && layerSize.height > 0) {
-                                drawLayer(origin.layer)
-                            }
+                            drawLayer(origin.layer)
+                            if (a < 1f) drawContext.canvas.restore()
                         }
-                    } else {
-                        drawContent()
                     }
                 }
         ) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    // The window keeps the page's own tone whatever the page is doing: on
-                    // the way out the list underneath would otherwise show through the
-                    // shrinking window.
+                    .graphicsLayer {
+                        val p = drawnProgress(progress())
+                        val anchor = visibleAnchor(bounds, size.width, size.height)
+                        if (anchor == null) {
+                            scaleX = 1f
+                            scaleY = 1f
+                            translationX = 0f
+                            translationY = 0f
+                            alpha = 1f
+                            return@graphicsLayer
+                        }
+                        val window = transformRect(bounds, size.width, size.height, p, offset())
+                        val s = (window.width / size.width).coerceAtLeast(0.01f)
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        scaleX = s
+                        scaleY = s
+                        translationX = window.left
+                        translationY = window.top
+                        alpha = contentAlpha(p)
+                    }
+                    // The window keeps the page's own tone whatever the page is doing.
                     .background(surface)
             ) {
                 content()
@@ -836,10 +869,37 @@ private fun ExpandLayer(
     }
 }
 
+/** 卡片详情 [entry] 的卡片矩形在 [width]×[height] 内完全不可见时为 true：此时 ExpandLayer 走横滑。 */
+private fun expandFallsBackToSlide(entry: NavEntry, width: Float, height: Float): Boolean {
+    val bounds = (if (entry.exiting || entry.previewing) entry.exitBounds else null)
+        ?: entry.origin?.bounds ?: return false
+    return visibleAnchor(bounds, width, height) == null
+}
+
+/** 底页遮罩最深处的不透明度。 */
+private const val ScrimMaxAlpha = 0.32f
+
+/**
+ * 画面实际使用的进度：把 [ExpandExitLandedProgress] 以下压成 0。出场时条目在这条线被移出栈，
+ * 这样移除的那一帧画面已经恰好是卡片本身（同位置、同尺寸、快照满不透明），不再有最后 4% 的跳变。
+ */
+private fun drawnProgress(raw: Float): Float =
+    ((raw - ExpandExitLandedProgress) / (1f - ExpandExitLandedProgress)).coerceIn(0f, 1f)
+
+private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
+    val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+/** 卡片快照：0~0.18 段淡出。 */
+private fun snapshotAlpha(p: Float): Float = 1f - smoothStep(0f, 0.18f, p)
+
+/** 正文：快照走完后 0.18~0.45 段淡入，两者不同时半透明叠加。 */
+private fun contentAlpha(p: Float): Float = smoothStep(0.18f, 0.45f, p)
+
 /**
  * The part of the card that can actually anchor a reveal: its rect clamped to the
- * window. A card half scrolled off an edge or half under a floating bar hands the reveal
- * its visible part; a card with no visible part at all returns null.
+ * window. A card with no visible part at all returns null (the slide fallback).
  */
 private fun visibleAnchor(bounds: Rect, width: Float, height: Float): Rect? {
     val left = bounds.left.coerceIn(0f, width)
@@ -851,45 +911,17 @@ private fun visibleAnchor(bounds: Rect, width: Float, height: Float): Rect? {
 }
 
 /**
- * The reveal window at [p]: full-width from the first frame — the left and right edges
- * are the screen's own and never move — with only the top and bottom edges on their way
- * from the card's to the screen's. Travelling side edges read as the content twitching
- * sideways (the card sits inset from the screen edges, so every frame of horizontal
- * travel squeezed the visible region), so the growth is purely vertical: at p = 0 the
- * window is the card's vertical span, at p = 1 it is the full screen. A back gesture
- * shifts the window by the drag's vertical component only; the horizontal component is
- * dropped for the same reason.
+ * 容器在 [p] 时的矩形：四条边各自从卡片线性插值到屏幕边。返回手势的拖拽只取纵向分量，
+ * 并随进度衰减，落回卡片时偏移正好归零。
  */
-private fun revealRect(anchor: Rect, width: Float, height: Float, p: Float, drag: Offset): Rect =
-    Rect(
-        left = 0f,
-        top = anchor.top * (1f - p) + drag.y,
-        right = width,
-        bottom = anchor.bottom + (height - anchor.bottom) * p + drag.y,
+private fun transformRect(card: Rect, width: Float, height: Float, p: Float, drag: Offset): Rect {
+    val dy = drag.y * p
+    return Rect(
+        left = card.left * (1f - p),
+        top = card.top * (1f - p) + dy,
+        right = card.right + (width - card.right) * p,
+        bottom = card.bottom + (height - card.bottom) * p + dy,
     )
-
-/**
- * Where the card snapshot hands the window over to the page: once the window has grown
- * a twelfth of the card's height past the card on whichever vertical side has room to
- * grow — one line for both directions, like the capsule handover this is modelled on.
- * The growth is kept small on purpose: the page is not drawn at all while the snapshot
- * lives (its own copy of the post sits near the top of the screen, so any growth past
- * the card would expose it beside the frozen card), so the frozen face is only the
- * first beat of the motion — long enough to acknowledge the tap and to land on, short
- * enough that the one-frame swap to the page happens while the window is still close
- * to the card. It used to sit at a third of the card's height with the page drawn
- * underneath throughout, which is what left both copies of the text on screen for
- * half the spring's travel.
- */
-private fun snapshotCutProgress(anchor: Rect, height: Float): Float {
-    val rise = anchor.height / 12f
-    val byTop = if (anchor.top > 0f) rise / anchor.top else Float.POSITIVE_INFINITY
-    val byBottom = if (height - anchor.bottom > 0f) {
-        rise / (height - anchor.bottom)
-    } else {
-        Float.POSITIVE_INFINITY
-    }
-    return minOf(byTop, byBottom, 0.2f).coerceAtLeast(0.05f)
 }
 
 /** The reveal window's silhouette: the house squircle, standing at an arbitrary rect. */

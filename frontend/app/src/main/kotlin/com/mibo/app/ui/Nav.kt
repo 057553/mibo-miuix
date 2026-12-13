@@ -58,16 +58,22 @@ val ExpandRevealSpring: AnimationSpec<Float> =
     spring(dampingRatio = 0.86f, stiffness = 210f, visibilityThreshold = 0.0005f)
 
 /**
- * Where a card page's exit counts as visually landed. The reveal window is back on the
- * card and the layer has long cut to the frozen snapshot — the cut's floor is 0.05 (see
- * snapshotCutProgress in Root.kt) — so below this line the snapshot on screen and the
- * card underneath it are the same pixels in the same place, and the exiting entry can
- * leave the stack instead of holding input until the spring settles at its 0.0005
- * threshold (≈0.6s; the landed point is reached at ≈0.26s). Kept below the cut's floor
- * so the removal always happens on the snapshot face. The spring itself is untouched:
- * it still runs while the page is visibly travelling.
+ * 卡片 ⇄ 正文的容器变换弹簧。临界阻尼（无过冲），刚度 340：约 0.26s 走完 95%、
+ * 0.36s 走完 99%，手感落在 350~400ms 一档。进场、退场、跟手松开后的收尾与取消回弹
+ * 共用这一根，两个方向读的是同一段物理运动，松手时把手指速度交给它接续。
+ * 原 [ExpandRevealSpring]（0.86 / 210）尾巴要拖到 ≈0.6s，看图页仍沿用它。
  */
-private const val ExpandExitLandedProgress = 0.04f
+val CardTransformSpring: AnimationSpec<Float> =
+    spring(dampingRatio = 1f, stiffness = 340f, visibilityThreshold = 0.0005f)
+
+/**
+ * Where a card page's exit counts as visually landed. ExpandLayer (Root.kt) maps every
+ * progress below this line to "exactly the card" — same rect, same corners, snapshot fully
+ * opaque — so the exiting entry can leave the stack here instead of holding input until the
+ * spring settles at its 0.0005 threshold, and the frame it leaves on is pixel-identical to the
+ * card that reappears underneath. The spring itself is untouched.
+ */
+internal const val ExpandExitLandedProgress = 0.04f
 
 /**
  * Where an image viewer's exit counts as visually landed — the same line as
@@ -452,7 +458,7 @@ class NavState {
                 // there is to drive.
                 entry.progress.animateTo(
                     targetValue = 1f,
-                    animationSpec = ExpandRevealSpring,
+                    animationSpec = CardTransformSpring,
                 )
             } else {
                 val millis = when {
@@ -522,7 +528,7 @@ class NavState {
                         // without it the spring would still start from rest at the seam.
                         entry.progress.animateTo(
                             targetValue = 0f,
-                            animationSpec = ExpandRevealSpring,
+                            animationSpec = CardTransformSpring,
                             initialVelocity = initialProgressVelocity,
                         )
                     }
