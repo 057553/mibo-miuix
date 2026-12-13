@@ -34,8 +34,9 @@ fun liquidGlassActive(backdrop: LayerBackdrop?): Boolean =
  * 背景轮廓透出来被折射弯曲）+ lens 折射带 20dp/折射量 40dp + depthEffect
  * （中心也有径向折射，水滴感）。色散静态关（官方只在按压/拖动时开，常开会
  * 一直有红蓝边）。表面染色 alpha 直接取「顶栏底栏透明度」滑杆的
- * barGlassAlpha（与 Miuix 玻璃、高透同一语义：滑杆 42% 默认档 alpha 约
- * 0.176、75% 约 0.315、拉满 250% 为 1），滑杆实时调玻璃浓度。此前再乘
+ * barGlassAlpha（与 Miuix 玻璃、高透同一语义：透明度滑杆越大越透，
+ * alpha = 1 − 透明度，默认透明度约 82% 时 alpha 约 0.176），滑杆实时调
+ * 玻璃浓度。此前再乘
  * 0.18 封顶，滑杆全程染色只变 0–0.18，肉眼看不出、等于没生效。定义感
  * 靠三件套：Highlight 角度渐隐边缘光 alpha 拉满、外阴影
  * Shadow（半径 24dp、黑 12%）、内阴影 InnerShadow（半径 8dp）——纯白背景上

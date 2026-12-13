@@ -1101,7 +1101,7 @@ fun AccountRelatedScreen(nav: NavState) {
  */
 @Composable
 fun BarPositionScreen(nav: NavState) {
-    var barGlassAlpha by remember { mutableFloatStateOf(App.settings.barGlassOpacity) }
+    var barGlassAlpha by remember { mutableFloatStateOf(App.settings.barGlassTransparency) }
     var hdrGlassHighlight by remember { mutableStateOf(App.settings.hdrGlassHighlight) }
     var systemGlassExperimental by remember { mutableStateOf(App.settings.systemGlassExperimental) }
     var liquidGlassSwitch by remember { mutableStateOf(App.settings.liquidGlass) }
@@ -1153,7 +1153,7 @@ fun BarPositionScreen(nav: NavState) {
                         },
                         title = "顶栏底栏透明度",
                         valueText = "${(barGlassAlpha * 100).toInt()}%",
-                        valueRange = 0f..2.5f,
+                        valueRange = 0f..1f,
                         modifier = Modifier.testTag("settings_bar_glass_alpha"),
                     )
                     SwitchPreference(

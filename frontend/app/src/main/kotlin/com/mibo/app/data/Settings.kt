@@ -313,15 +313,21 @@ class Settings(context: Context) {
         private set
 
     /**
-     * 顶栏与悬浮底栏背景不透明度倍率（0–2.5），与 Alaw 同款语义：滑杆是倍率而非
-     * 直接 alpha，默认 0.42（42%）；实际 alpha = 基准 0.42 × 倍率（Alaw 浅色容器
-     * 基准 alpha），钳 0–1。换新键名，旧 bar_glass_alpha 的 78% 直读值不迁移。
+     * 顶栏与悬浮底栏透明度（0–1，滑杆越大越透，与名称一致）。此前存的是
+     * 不透明度倍率 bar_glass_opacity（0–2.5，越大越不透，与名称相反），
+     * 首次读取按 alpha = 0.42 × 倍率、透明度 = 1 − alpha 迁移，当前观感不变：
+     * 旧默认 42%（alpha 约 0.176）迁移为透明度约 82%，旧 75% 迁移为约 69%。
      */
-    var barGlassOpacity by mutableFloatStateOf(sp.getFloat("bar_glass_opacity", 0.42f))
+    var barGlassTransparency by mutableFloatStateOf(
+        sp.getFloat(
+            "bar_glass_transparency",
+            (1f - 0.42f * sp.getFloat("bar_glass_opacity", 0.42f)).coerceIn(0f, 1f),
+        )
+    )
         private set
 
-    /** 实际玻璃 alpha（Alaw 公式 alpha(original)=original×opacity/100 的等价式）。 */
-    val barGlassAlpha: Float get() = (0.42f * barGlassOpacity).coerceIn(0f, 1f)
+    /** 实际玻璃 alpha = 1 − 透明度，四处主题（液态/高透/Miuix/实色）共用。 */
+    val barGlassAlpha: Float get() = (1f - barGlassTransparency).coerceIn(0f, 1f)
 
     /**
      * HDR 玻璃高光：窗口切 HDR 色彩模式，顶栏/底栏玻璃框的描边画到约 1.35 倍
@@ -710,9 +716,9 @@ class Settings(context: Context) {
     }
 
     fun applyBarGlassAlpha(value: Float) {
-        val clamped = value.coerceIn(0f, 2.5f)
-        barGlassOpacity = clamped
-        sp.edit().putFloat("bar_glass_opacity", clamped).apply()
+        val clamped = value.coerceIn(0f, 1f)
+        barGlassTransparency = clamped
+        sp.edit().putFloat("bar_glass_transparency", clamped).apply()
     }
 
     fun applyHdrGlassHighlight(value: Boolean) {
