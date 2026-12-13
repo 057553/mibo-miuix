@@ -204,6 +204,26 @@ internal fun coverUrls(raw: String): List<String> =
         .map { url -> CoverCrop.replace(url) { "${it.groupValues[1]}/large/${it.groupValues[2]}" } }
         .distinct()
 
+
+/**
+ * GIF 配图的图床地址：接口给的缩略图（bmiddle/orj360）与拼出来的 large 常是 `.jpg` 静态预览，
+ * 真正的动图在同 pid 的 `.gif` 变体上。判定：type=gif、任一候选地址以 .gif 结尾，
+ * pid 无可靠 gif 标记、图床也不看扩展名，故只认 type 与 .gif 后缀。
+ * 命中时把 thumb/large 扩展名统一换成 .gif，列表、详情、看图页加载的都是动图。
+ */
+internal fun gifSinaUrl(url: String, forceGif: Boolean = false): String {
+    if (url.isBlank() || !url.contains("sinaimg.")) return url
+    val path = url.substringBefore('?')
+    val query = url.substringAfter('?', "")
+    val file = path.substringAfterLast('/')
+    val ext = file.substringAfter('.', "")
+    if (ext.equals("gif", ignoreCase = true)) return url
+    val isGif = forceGif
+    if (!isGif) return url
+    val fixed = path.removeSuffix(".$ext") + ".gif"
+    return if (query.isBlank()) fixed else "$fixed?$query"
+}
+
 data class Pic(
     val thumb: String,
     val large: String,
@@ -279,8 +299,8 @@ internal fun picsOf(o: JSONObject): List<Pic> {
                 } else {
                     add(
                         Pic(
-                            thumb = "https://wx1.sinaimg.cn/orj360/$id.jpg",
-                            large = "https://wx1.sinaimg.cn/large/$id.jpg",
+                            thumb = gifSinaUrl("https://wx1.sinaimg.cn/orj360/$id.jpg"),
+                            large = gifSinaUrl("https://wx1.sinaimg.cn/large/$id.jpg"),
                         ),
                     )
                 }
@@ -325,10 +345,16 @@ private fun picOf(p: JSONObject): Pic? {
     } else {
         null
     }
-    val thumbUrl = normalizeWeiboMediaUrl(url.ifBlank { videoInfo?.cover.orEmpty() })
+    val isGifPic = p.str("type").equals("gif", ignoreCase = true) ||
+        listOf(url, (large?.opt("url") as? String).orEmpty(), (thumbObj?.opt("url") as? String).orEmpty())
+            .any { it.substringBefore('?').endsWith(".gif", ignoreCase = true) }
+    val thumbUrl = gifSinaUrl(normalizeWeiboMediaUrl(url.ifBlank { videoInfo?.cover.orEmpty() }), isGifPic)
     val largeCandidate = (large?.opt("url") as? String)?.trim()?.takeIf { it.isNotBlank() }
         ?: if (pid.isNotBlank() && directUrl.isBlank()) "https://wx1.sinaimg.cn/large/$pid.jpg" else com.mibo.app.ui.toLargeSinaImageUrl(thumbUrl)
-    val largeUrl = normalizeWeiboMediaUrl(largeCandidate).ifBlank { thumbUrl }
+    val largeUrl = gifSinaUrl(normalizeWeiboMediaUrl(largeCandidate).ifBlank { thumbUrl }, isGifPic)
+    // GIF 的 bmiddle/orj360 缩略图是静态预览帧，网格与详情页加载 thumb 就会不动；
+    // 动图只在 largest/large 变体上，thumb 直接沿用 large，列表与详情一致播放。
+    val shownThumbUrl = if (isGifPic) largeUrl else thumbUrl
     if (thumbUrl.isBlank() && large == null && videoInfo == null) return null
     val liveUrl = if (videoInfo == null) liveVideoUrl(p) else ""
     // 客户端通道的图片评论会在 `pics` 里塞一条占位项（`{"pid": null, "url": ".../orj360/&690"}`），
@@ -340,7 +366,7 @@ private fun picOf(p: JSONObject): Pic? {
     }
     val geo = large?.optJSONObject("geo") ?: p.optJSONObject("geo")
     return Pic(
-        thumb = thumbUrl,
+        thumb = shownThumbUrl,
         large = largeUrl,
         width = geo?.int("width") ?: large?.int("width") ?: p.int("width"),
         height = geo?.int("height") ?: large?.int("height") ?: p.int("height"),
@@ -874,7 +900,7 @@ data class Status(
                 val largeSingle = normalizeWeiboMediaUrl((o.opt("original_pic") as? String).orEmpty())
                     .ifBlank { thumbSingle }
                 if (thumbSingle.isNotBlank()) {
-                    pics = listOf(Pic(thumb = thumbSingle, large = largeSingle))
+                    pics = listOf(Pic(thumb = gifSinaUrl(thumbSingle), large = gifSinaUrl(largeSingle)))
                 }
             }
 
@@ -2142,14 +2168,14 @@ private fun picsFromUrlStruct(urlStruct: JSONArray?): List<Pic> {
             when {
                 com.mibo.app.ui.isImageLink(unwrapped) -> {
                     val thumb = normalizeWeiboMediaUrl(unwrapped)
-                    addPic(Pic(thumb = thumb, large = com.mibo.app.ui.toLargeSinaImageUrl(thumb)))
+                    addPic(Pic(thumb = gifSinaUrl(thumb), large = gifSinaUrl(com.mibo.app.ui.toLargeSinaImageUrl(thumb))))
                 }
                 com.mibo.app.ui.isWeiboPhotoPageLink(unwrapped) -> {
                     com.mibo.app.ui.extractWeiboPhotoPid(unwrapped)?.let { pid ->
                         addPic(
                             Pic(
-                                thumb = "https://wx1.sinaimg.cn/orj360/$pid.jpg",
-                                large = "https://wx1.sinaimg.cn/large/$pid.jpg",
+                                thumb = gifSinaUrl("https://wx1.sinaimg.cn/orj360/$pid.jpg"),
+                                large = gifSinaUrl("https://wx1.sinaimg.cn/large/$pid.jpg"),
                             ),
                         )
                     }
@@ -2190,8 +2216,8 @@ private fun commentPicsOf(o: JSONObject): List<Pic> {
     if (singlePid.isNotBlank() && !singlePid.equals("null", ignoreCase = true)) {
         return listOf(
             Pic(
-                thumb = "https://wx1.sinaimg.cn/orj360/$singlePid.jpg",
-                large = "https://wx1.sinaimg.cn/large/$singlePid.jpg",
+                thumb = gifSinaUrl("https://wx1.sinaimg.cn/orj360/$singlePid.jpg"),
+                large = gifSinaUrl("https://wx1.sinaimg.cn/large/$singlePid.jpg"),
             ),
         )
     }
@@ -2199,7 +2225,7 @@ private fun commentPicsOf(o: JSONObject): List<Pic> {
     if (single.isNotBlank() && !single.equals("null", ignoreCase = true)) {
         val url = normalizeWeiboMediaUrl(single)
         if (url.isNotBlank()) {
-            return listOf(Pic(thumb = url, large = com.mibo.app.ui.toLargeSinaImageUrl(url)))
+            return listOf(Pic(thumb = gifSinaUrl(url), large = gifSinaUrl(com.mibo.app.ui.toLargeSinaImageUrl(url))))
         }
     }
     return emptyList()
