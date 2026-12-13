@@ -490,7 +490,17 @@ private fun UpdatePrompt() {
  */
 @Composable
 fun MiboPredictiveBackHandler(nav: NavState) {
-    // 根页面不注册返回回调：交给系统处理，才会播预测性返回退回桌面的动画。
+    // 主页根层停在非首页 tab（消息/我）时，返回先切回首页 tab，不直接退出；
+    // 切 tab 走 setTab，底栏选中态随之同步，Shell 里 LaunchedEffect(tab) 也会把
+    // 滑动隐藏的顶/底栏恢复显示。只有停在首页 tab 时才不注册回调，交给系统
+    // 处理，播预测性返回退回桌面的动画。子页面（stack 大于 1）不走这里，
+    // 仍按下面逻辑回上一级。
+    val atMainRootOffHome = nav.stack.size == 1 &&
+        nav.stack.lastOrNull()?.route is Route.Main && nav.mainTab != 0
+    if (atMainRootOffHome) {
+        BackHandler { nav.setTab(0) }
+        return
+    }
     val hasPage = nav.stack.size > 1
     // A pane page never covered the window, so there is no card to shrink back into and no page
     // underneath to preview: back simply closes it, like a regular panel.
