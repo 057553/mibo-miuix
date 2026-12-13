@@ -206,10 +206,11 @@ internal fun coverUrls(raw: String): List<String> =
 
 
 /**
- * GIF 配图的图床地址：接口给的缩略图（bmiddle/orj360）与拼出来的 large 常是 `.jpg` 静态预览，
- * 真正的动图在同 pid 的 `.gif` 变体上。判定：type=gif、任一候选地址以 .gif 结尾，
- * pid 无可靠 gif 标记、图床也不看扩展名，故只认 type 与 .gif 后缀。
- * 命中时把 thumb/large 扩展名统一换成 .gif，列表、详情、看图页加载的都是动图。
+ * GIF 配图的图床地址。探针+图床实测（2026-12-13）定案：接口 large 字段给的是
+ * `sti960/*.gif`，图床对该变体返回 image/jpeg 静态帧（改扩展名也没用，图床不看扩展名）；
+ * 同 pid 的 `large` 变体才返回真 GIF（image/gif），`largest` 变体 404。
+ * 故命中 GIF（type=gif 或地址以 .gif 结尾）时，路径段强制换成 `large`、扩展名统一 .gif，
+ * 列表、详情、看图页、保存拿到的都是动图本体。
  */
 internal fun gifSinaUrl(url: String, forceGif: Boolean = false): String {
     if (url.isBlank() || !url.contains("sinaimg.")) return url
@@ -217,10 +218,11 @@ internal fun gifSinaUrl(url: String, forceGif: Boolean = false): String {
     val query = url.substringAfter('?', "")
     val file = path.substringAfterLast('/')
     val ext = file.substringAfter('.', "")
-    if (ext.equals("gif", ignoreCase = true)) return url
-    val isGif = forceGif
+    val isGif = forceGif || ext.equals("gif", ignoreCase = true)
     if (!isGif) return url
-    val fixed = path.removeSuffix(".$ext") + ".gif"
+    val dir = path.removeSuffix("/$file")
+    val base = dir.substringBeforeLast('/', dir)
+    val fixed = "$base/large/${file.removeSuffix(".$ext")}.gif"
     return if (query.isBlank()) fixed else "$fixed?$query"
 }
 
@@ -248,8 +250,6 @@ data class Pic(
     val preserveUrl: Boolean = false,
     /** 接口标记为 GIF（type=gif 或地址 .gif）：列表/详情应直接播动图。 */
     val isGif: Boolean = false,
-    /** GIF 附带的 mp4 通道（type=gif 时的 video 字段）：动图本体不动时的兜底播放地址。 */
-    val gifVideo: String = "",
 ) {
     val isLive: Boolean get() = live.isNotBlank()
     val isVideo: Boolean get() = videoUrl.isNotBlank()
@@ -374,17 +374,9 @@ private fun picOf(p: JSONObject): Pic? {
     val largeCandidate = (large?.opt("url") as? String)?.trim()?.takeIf { it.isNotBlank() }
         ?: if (pid.isNotBlank() && directUrl.isBlank()) "https://wx1.sinaimg.cn/large/$pid.jpg" else com.mibo.app.ui.toLargeSinaImageUrl(thumbUrl)
     val largeUrl = gifSinaUrl(normalizeWeiboMediaUrl(largeCandidate).ifBlank { thumbUrl }, isGifPic)
-    // GIF 的 bmiddle/orj360 缩略图是静态预览帧，网格与详情页加载 thumb 就会不动；
-    // 动图只在 largest/large 变体上，thumb 直接沿用 large，列表与详情一致播放。
+    // GIF 的缩略图与 sti960 变体都是静态帧；gifSinaUrl 已把 large 换成真 GIF 变体，
+    // thumb 直接沿用 large，列表与详情一致播放。
     val shownThumbUrl = if (isGifPic) largeUrl else thumbUrl
-    val gifVideoUrl = if (isGifPic) {
-        listOf(p.str("video"), p.str("videoSrc"), p.str("video_hd"))
-            .firstOrNull { it.substringBefore('?').endsWith(".mp4", ignoreCase = true) }
-            ?.let { if (it.startsWith("//")) "https:$it" else it }
-            .orEmpty()
-    } else {
-        ""
-    }
     probePic(p, shownThumbUrl, largeUrl, isGifPic)
     if (thumbUrl.isBlank() && large == null && videoInfo == null) return null
     val liveUrl = if (videoInfo == null) liveVideoUrl(p) else ""
@@ -408,7 +400,6 @@ private fun picOf(p: JSONObject): Pic? {
         videoAltUrl = videoInfo?.altUrl.orEmpty(),
         durationSec = videoInfo?.durationSec ?: 0,
         isGif = isGifPic,
-        gifVideo = gifVideoUrl,
     )
 }
 

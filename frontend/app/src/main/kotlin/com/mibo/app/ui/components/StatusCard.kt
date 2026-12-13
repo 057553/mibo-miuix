@@ -962,9 +962,6 @@ fun ImageGrid(
                     onClick = {
                         if (pic.isVideo) {
                             onVideo(VideoInfo(pic.videoTitle, pic.large.ifBlank { pic.thumb }, pic.videoUrl))
-                        } else if (pic.isGif && pic.gifVideo.isNotBlank()) {
-                            // GIF 动图本体不动时的兜底：接口给了 mp4 通道就走视频播放。
-                            onVideo(VideoInfo("", pic.thumb, pic.gifVideo))
                         } else {
                             onImage(pics, 0)
                         }
@@ -1043,8 +1040,6 @@ fun ImageGrid(
                                     onClick = {
                                         if (pic.isVideo) {
                                             onVideo(VideoInfo(pic.videoTitle, pic.large.ifBlank { pic.thumb }, pic.videoUrl))
-                                        } else if (pic.isGif && pic.gifVideo.isNotBlank()) {
-                                            onVideo(VideoInfo("", pic.thumb, pic.gifVideo))
                                         } else {
                                             onImage(pics, index)
                                         }
