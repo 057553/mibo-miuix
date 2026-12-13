@@ -10,14 +10,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Test
 
 class ReverseBrowseFeedStoreTest {
 
-    // 现行 fetchReverse 会 generation++、不恢复滚动锚点、无新内容时仍挂阅读标记，
-    // 与本用例预期不符；实现对齐后再恢复，勿改断言迁就现状。
-    @Ignore("现行逆序实现未对齐：generation/锚点恢复/零新内容清标记")
     @Test
     fun overlappingRefreshPrependsNewItemsWithoutGapAndRestoresAnchor() = runBlocking {
         var call = 0
@@ -154,8 +150,6 @@ class ReverseBrowseFeedStoreTest {
         assertEquals("bottom_8", store.sinceId)
     }
 
-    // 现行 fetchReverse 首条即旧头就判定接上，置顶旧帖会掩盖断层；修好后再恢复。
-    @Ignore("现行逆序实现未对齐：置顶旧帖掩盖断层")
     @Test
     fun pinnedOldPostAtTopOfNewPageDoesNotHideGap() = runBlocking {
         var round = 0
@@ -186,8 +180,6 @@ class ReverseBrowseFeedStoreTest {
         assertEquals("10", store.gaps.first().beforeStatusId)
     }
 
-    // 现行 fetchReverse 每次刷新 gaps.clear()，多断点无法共存；修好后再恢复。
-    @Ignore("现行逆序实现未对齐：刷新清全部断点")
     @Test
     fun multipleRefreshesCanMaintainIndependentGapsAndReverseToggleRevertsToReplace() = runBlocking {
         var enabled = true

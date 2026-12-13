@@ -466,8 +466,8 @@ class FeedStore(
      *
      * 先拉第一页；上次的头一条不在这一页里，就顺着游标再补拉最多 [AutoBridgeMaxExtraPages]
      * 页直到接上；还接不上就在断层处留一个 [FeedGap]，点一下继续往旧的方向补。
-     * 落点记在 [pendingReverseAnchorId]：未读里最旧的一条。界面刷新完把人送到那里，
-     * 从那往上滑就是按发布时间从旧到新读，正是 Share 逆序浏览的读法。
+     * 刷新前后用滚动锚点把人留在原阅读位置，新帖接在上方、旧头前挂阅读标记，
+     * 往上滑就是按发布时间从旧到新读。多次刷新留下的多个断点共存，各自补拉。
      */
     private suspend fun fetchReverse(previousHeadId: String, force: Boolean) {
         val oldItems = items.toList()
@@ -483,8 +483,15 @@ class FeedStore(
         while (true) {
             val page = loader(cursor, force && extraPages == 0)
             lastSinceId = page.sinceId?.takeIf { it.isNotBlank() }
-            for (status in page.items) {
+            // 置顶旧帖会把旧头顶到页首、后面还跟着没见过的新帖：这不算接上，
+            // 跳过这条置顶继续收新帖并顺游标补拉，别让它掩盖中间的断层。
+            // 旧头出现在新帖之后（或页首之后全是旧帖）才是真接上。
+            val headIndex = page.items.indexOfFirst { it.id == previousHeadId }
+            val pinnedOldHead = headIndex == 0 &&
+                page.items.drop(1).any { it.id !in oldIds }
+            for ((index, status) in page.items.withIndex()) {
                 if (status.id == previousHeadId) {
+                    if (pinnedOldHead && index == 0) continue
                     bridged = true
                     break
                 }
@@ -501,27 +508,42 @@ class FeedStore(
                 it.user?.id !in App.blockedAuthorIds && it.id !in App.blockedStatusIds && !it.isKeywordBlocked()
         }
         val visible = if (dropStaleOutliers) filterStaleOutliers(filtered) else filtered
-        gaps.clear()
-        items.clear()
-        items.addAll(visible)
-        items.addAll(oldItems)
-        if (!bridged && lastSinceId != null) {
-            gaps.add(
-                FeedGap(
-                    id = nextGapId(),
-                    cursor = lastSinceId!!,
-                    beforeStatusId = previousHeadId,
-                )
-            )
+        // 前插前先抓住当前阅读位置，插完恢复：人留在原地，新帖在上方，
+        // 不 bump generation（那是整表替换回顶的信号，逆序增量刷新不该触发）。
+        val anchor = scrollAnchorController?.captureForPrepend()
+        if (visible.isNotEmpty()) {
+            items.addAll(0, visible)
         }
-        lastReadBeforeStatusId = previousHeadId
+        if (!bridged && lastSinceId != null) {
+            // 多断点共存：不清已有 gaps，只增删本次断层。同一个 beforeStatusId
+            // 已有断点则更新它的游标，避免 entries 按 beforeStatusId 建索引时撞键。
+            val existingIdx = gaps.indexOfFirst { it.beforeStatusId == previousHeadId }
+            val gap = FeedGap(
+                id = if (existingIdx >= 0) gaps[existingIdx].id else nextGapId(),
+                cursor = lastSinceId!!,
+                beforeStatusId = previousHeadId,
+                loadedCount = if (existingIdx >= 0) gaps[existingIdx].loadedCount else 0,
+            )
+            if (existingIdx >= 0) {
+                gaps[existingIdx] = gap
+            } else {
+                // 按 beforeStatusId 在列表中的位置插入，保持 gaps 与列表同序。
+                val beforePos = items.indexOfFirst { it.id == previousHeadId }
+                val insertAt = gaps.indexOfFirst { existing ->
+                    items.indexOfFirst { it.id == existing.beforeStatusId } > beforePos
+                }
+                if (insertAt >= 0) gaps.add(insertAt, gap) else gaps.add(gap)
+            }
+        }
+        // 零新内容清掉「上次阅读到这里」标记；有新内容才挂在旧头前面。
+        lastReadBeforeStatusId = if (visible.isEmpty()) null else previousHeadId
         sinceId = oldSinceId
         end = oldEnd
         lastAppliedLikeSeq = if (App.isRepoReady()) App.repo.currentLikeSeq() else 0L
         loaded = true
         resumed = false
-        pendingReverseAnchorId = visible.lastOrNull()?.id
-        generation++
+        pendingReverseAnchorId = null
+        scrollAnchorController?.restoreAfterPrepend(anchor)
         persist()
     }
 
