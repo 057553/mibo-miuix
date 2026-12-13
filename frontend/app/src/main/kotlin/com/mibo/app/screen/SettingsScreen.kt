@@ -96,8 +96,11 @@ import com.mibo.app.data.Updater
 import com.mibo.app.data.openCloudShareUpdate
 import com.mibo.app.data.openQuarkShareUpdate
 import com.mibo.app.data.feedTabOptions
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
 import com.mibo.app.ui.AppBarSurface
 import com.mibo.app.ui.LocalBackdrop
+import com.mibo.app.ui.LocalLiquidBackdrop
 import com.mibo.app.ui.openExternalUrl
 import com.mibo.app.ui.MiboIcons
 import com.mibo.app.ui.NavState
@@ -1167,10 +1170,22 @@ fun BarPositionScreen(nav: NavState) {
     val blurEffects = blurEffectsEnabled()
     val pageColor = pageContainerColor()
     val backdrop = rememberLayerBackdrop()
+    // 预览底栏要与主页底栏同材质：液态玻璃时本页单独录制 Kyant backdrop，
+    // 录制节点只包页面内容，预览栏与顶栏在录制层外作兄弟节点采样。
+    // 只用 Root 的全栈录制时预览栏落在录制层内部、采到的是自己，液态面退化成实色。
+    // 高透走组件内 SystemGlassBackground、都关走原实色，两套参数都不动。
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
 
     Box(Modifier.fillMaxSize().background(pageColor)) {
-        Box(Modifier.fillMaxSize().layerBackdropIf(blurEffects, backdrop).background(pageColor)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .layerBackdropIf(blurEffects, backdrop)
+                .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
+                .background(pageColor),
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1240,6 +1255,7 @@ fun BarPositionScreen(nav: NavState) {
         // 大小、位置与主页完全一致；guest=true 让「消息」只是普通项，回调全为空操作。
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffects) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             PinnedBarDensity {
                 FloatingBottomBar(
@@ -1256,6 +1272,7 @@ fun BarPositionScreen(nav: NavState) {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffects) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             PinnedBarDensity {
                 AppBarSurface(
