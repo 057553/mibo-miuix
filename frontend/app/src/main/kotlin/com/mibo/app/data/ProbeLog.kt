@@ -16,7 +16,7 @@ internal object ProbeLog {
      * 只有带探针/需要导日志调试的版本才在本轮改包里改成 true。
      * 隐藏只是不显示入口，日志照常落盘。
      */
-    const val ENTRY_VISIBLE: Boolean = true // GIF 探针轮（2026-12-13）：正式版前改回 false
+    const val ENTRY_VISIBLE: Boolean = false
 
     private const val MAX_BYTES = 180_000
     private val lock = Any()
