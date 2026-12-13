@@ -709,7 +709,7 @@ private fun RouteLayer(
         RouteTransition(
             progress = progress,
             exiting = { entry.exiting || entry.previewing },
-            coverProgress = { if (belowTop && top?.expand == true) topProgress() else 0f },
+            coverProgress = { if (belowTop && top?.expand == true) drawnProgress(topProgress()) else 0f },
             offset = { entry.offset.value },
             onHasReturnTarget = { entry.hasReturnTarget = it },
         )
@@ -739,8 +739,10 @@ private fun RouteLayer(
  * 回程在「快照 / 正文」一帧切换的瞬间，正文里那份博文与卡片位置差一截，末尾明显一跳。
  *
  * 现在：窗口从卡片的完整矩形（含左右内缩）长到全屏，圆角由卡片的收到 0；窗口里的内容随窗口
- * 等比缩放（按宽度贴合、顶边对齐），卡片快照先淡出、正文再淡入（fade-through，二者不同时
- * 半透明叠在一起，也不会透出底下 feed 的字）；底页同步压一层暗色遮罩。回程是同一根弹簧倒着走，
+ * 等比缩放（按宽度贴合、顶边对齐）。淡化是「底不透明的交叉淡化」：正文始终满不透明地画在
+ * 下面，卡片快照叠在上面单独淡出 / 淡入，任何一帧窗口里的合成结果都是不透明的。
+ * （上一版 fade-through 在快照与正文交接处两者同时只有几成不透明度，窗口里只剩底色和发灰的字，
+ * 进场约一帧、退场在弹簧尾段好几帧都能看到这种「发白」的闪。）底页同步压一层暗色遮罩。回程是同一根弹簧倒着走，
  * 落点用出场那一刻冻结的卡片矩形，并把 [ExpandExitLandedProgress] 以下映射为「正好是卡片」，
  * 条目移出栈的那一帧屏幕上没有任何变化。
  *
@@ -812,9 +814,10 @@ private fun ExpandLayer(
                     val window = transformRect(bounds, size.width, size.height, p, offset())
                     // 窗口底色：不透明，底页的字一个像素都透不上来。
                     drawRect(surface, topLeft = window.topLeft, size = window.size)
-                    // 正文（内层 graphicsLayer 自带缩放与淡入）。
-                    if (contentAlpha(p) > 0f) drawContent()
-                    // 卡片快照叠在最上面先淡出：按窗口宽度等比缩放、顶边对齐。
+                    // 正文（内层 graphicsLayer 自带缩放）：始终满不透明地垫在下面。快照缺失时
+                    // 窗口里也至少是完整的正文，不会出现空白或半透明的一帧。
+                    drawContent()
+                    // 卡片快照叠在最上面淡出（回程淡入）：按窗口宽度等比缩放、顶边对齐。
                     val a = snapshotAlpha(p)
                     val layerSize = origin.layer.size
                     if (a > 0f && layerSize.width > 0 && layerSize.height > 0 && bounds.width > 0f) {
@@ -858,7 +861,7 @@ private fun ExpandLayer(
                         scaleY = s
                         translationX = window.left
                         translationY = window.top
-                        alpha = contentAlpha(p)
+                        alpha = 1f
                     }
                     // The window keeps the page's own tone whatever the page is doing.
                     .background(surface)
@@ -891,11 +894,11 @@ private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
     return t * t * (3f - 2f * t)
 }
 
-/** 卡片快照：0~0.18 段淡出。 */
-private fun snapshotAlpha(p: Float): Float = 1f - smoothStep(0f, 0.18f, p)
-
-/** 正文：快照走完后 0.18~0.45 段淡入，两者不同时半透明叠加。 */
-private fun contentAlpha(p: Float): Float = smoothStep(0.18f, 0.45f, p)
+/**
+ * 卡片快照：叠在不透明正文之上，0.06~0.32 段淡出。0.06 以下（回程弹簧的慢尾段）快照满不透明，
+ * 屏幕上停留最久的那几帧就是卡片本身，移出栈时与列表里的卡片逐像素相同。
+ */
+private fun snapshotAlpha(p: Float): Float = 1f - smoothStep(0.06f, 0.32f, p)
 
 /**
  * The part of the card that can actually anchor a reveal: its rect clamped to the
