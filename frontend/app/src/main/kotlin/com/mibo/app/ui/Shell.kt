@@ -1935,7 +1935,24 @@ private fun SegmentedTabRow(
         with(density) { dragOffsetPx.toDp() })
         .coerceIn(0.dp, maxOffset + segmentWidth - indicatorWidth)
     val shape = RoundedCornerShape(50)
-    Box(modifier.height(45.dp)) {
+    // 液态按压（与底栏同款）：只观察不消费，点击与拖动切换照常；
+    // 整条胶囊胀大、分段指示胶囊随按压胀、折射/色散随 progress 增强。
+    var topPressed by remember { mutableStateOf(false) }
+    val topPressProgress by animateFloatAsState(
+        targetValue = if (topPressed) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
+        label = "topPressProgress",
+    )
+    Box(
+        modifier
+            .height(45.dp)
+            .observePress { topPressed = it }
+            .graphicsLayer {
+                val scale = 1f + 0.035f * topPressProgress
+                scaleX = scale
+                scaleY = scale
+            },
+    ) {
         // 背景单独一层：透明度滑杆乘在整层玻璃上（graphicsLayer），内容不跟着淡；
         // 只传 glassPanel 的 alpha 只调染色、模糊层仍不透明，滑杆没生效（v2.32 修复）。
         // 系统玻璃开关开时顶栏大胶囊与底栏同走 SystemGlass 同参数，关时回 Miuix。
@@ -1947,7 +1964,10 @@ private fun SegmentedTabRow(
                 .clip(shape)
                 .then(
                     if (liquidGlassActive(LocalLiquidBackdrop.current)) {
-                        Modifier.liquidGlassPanel(LocalLiquidBackdrop.current!!, 50.dp, isDark)
+                        Modifier.liquidGlassPanel(
+                            LocalLiquidBackdrop.current!!, 50.dp, isDark,
+                            pressProgress = topPressProgress,
+                        )
                     } else if (glass && backdrop != null) {
                         Modifier
                             .glassPanel(
@@ -1979,6 +1999,10 @@ private fun SegmentedTabRow(
                 .offset(x = indicatorX)
                 .width(indicatorWidth)
                 .fillMaxHeight()
+                .graphicsLayer {
+                    scaleX = 1f + 0.06f * topPressProgress
+                    scaleY = 1f + 0.10f * topPressProgress
+                }
                 .clip(shape)
                 // 选中格衬底：带透明度的强调色填充 + 同色半透明轮廓（参考微信底栏选中态
                 // 那种淡淡的彩色胶囊），配选中文字变强调色，一眼能分清选中的是哪格。
@@ -2415,16 +2439,29 @@ fun FloatingBottomBar(
             }
         }
         val indicatorPos = remember { Animatable(selectedPos.coerceAtLeast(0).toFloat()) }
+        // 按住拖动时指示胶囊实时跟手（液态拖拽）：dragTarget 是手指换算出的连续
+        // 条目位置（格为单位），用硬弹簧追赶产生速度拉伸；松手结算后由
+        // selectedPos 的弹簧落到目标条目，取消/滑出则弹回原选中位。
+        var dragTarget by remember { mutableStateOf<Float?>(null) }
+        val barScope = rememberCoroutineScope()
         LaunchedEffect(selectedPos) {
-            if (selectedPos >= 0) {
+            if (selectedPos >= 0 && dragTarget == null) {
                 indicatorPos.animateTo(
                     selectedPos.toFloat(),
                     spring(dampingRatio = 0.72f, stiffness = 300f),
                 )
             }
         }
+        LaunchedEffect(dragTarget) {
+            dragTarget?.let { target ->
+                indicatorPos.animateTo(
+                    target,
+                    spring(dampingRatio = 0.9f, stiffness = 1500f),
+                )
+            }
+        }
         val indicatorAlpha by animateFloatAsState(
-            targetValue = if (selectedPos >= 0) 1f else 0f,
+            targetValue = if (selectedPos >= 0 || dragTarget != null) 1f else 0f,
             animationSpec = spring(dampingRatio = 0.85f, stiffness = 400f),
             label = "indicatorAlpha",
         )
@@ -2462,6 +2499,20 @@ fun FloatingBottomBar(
                 modifier = Modifier.bottomBarSwipeSelect(
                     itemCount = primaryItems.size,
                     onHoverChange = { swipeHover.value = it },
+                    onDragPosition = { dragTarget = it },
+                    onDragEnd = { target ->
+                        dragTarget = null
+                        // 取消/滑出、或落回原选中项：弹回原位；落到新项则等
+                        // selectedPos 变化的弹簧落位，避免先回退再前进。
+                        if ((target == null || target == selectedPos) && selectedPos >= 0) {
+                            barScope.launch {
+                                indicatorPos.animateTo(
+                                    selectedPos.toFloat(),
+                                    spring(dampingRatio = 0.72f, stiffness = 300f),
+                                )
+                            }
+                        }
+                    },
                     onActivate = { index ->
                         // 与胶囊三项各自的 onClick 一一对应，滑停松手与点按完全相同。
                         primaryItems.getOrNull(index)?.let { settleItem(it) }
@@ -2631,6 +2682,10 @@ private fun Modifier.bottomBarSwipeSelect(
     itemCount: Int,
     itemGap: Dp = 4.dp,
     onHoverChange: (Int?) -> Unit,
+    // 拖动中手指的连续条目位置（格为单位，钳在首尾条目中心之间），指示胶囊跟手用。
+    onDragPosition: (Float) -> Unit = {},
+    // 拖动结束：参数为落点条目序号，null 表示取消/滑出需弹回原选中位。
+    onDragEnd: (Int?) -> Unit = {},
     onActivate: (Int) -> Unit,
 ): Modifier = pointerInput(itemCount) {
     val gapPx = itemGap.toPx()
@@ -2648,9 +2703,17 @@ private fun Modifier.bottomBarSwipeSelect(
         }
         return null
     }
+    // 手指 x → 连续条目位置：条目中心为整数格，钳在首尾中心之间。
+    fun dragPositionAt(position: Offset, width: Int): Float {
+        val itemWidth = (width - gapPx * (itemCount - 1)) / itemCount
+        if (itemWidth <= 0f || itemCount <= 1) return 0f
+        return ((position.x - itemWidth / 2f) / (itemWidth + gapPx))
+            .coerceIn(0f, (itemCount - 1).toFloat())
+    }
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         var dragging = false
+        var dragEnded = false
         var hover: Int? = null
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -2660,6 +2723,8 @@ private fun Modifier.bottomBarSwipeSelect(
                     change.consume()
                     val target = itemIndexAt(change.position, size.width, size.height)
                     if (hover != null) onHoverChange(null)
+                    dragEnded = true
+                    onDragEnd(target)
                     if (target != null) onActivate(target)
                 }
                 break
@@ -2672,6 +2737,7 @@ private fun Modifier.bottomBarSwipeSelect(
                     change.consume()
                     hover = itemIndexAt(change.position, size.width, size.height)
                     onHoverChange(hover)
+                    onDragPosition(dragPositionAt(change.position, size.width))
                 }
                 // 未过 slop 或纵向占优：什么都不消费，点按/其余手势照旧。
             } else {
@@ -2681,10 +2747,12 @@ private fun Modifier.bottomBarSwipeSelect(
                     hover = next
                     onHoverChange(next)
                 }
+                onDragPosition(dragPositionAt(change.position, size.width))
             }
         }
         // 手势被系统取消等异常路径下高亮可能残留，统一清掉（正常抬手已在上面清过，幂等）。
         if (hover != null) onHoverChange(null)
+        if (dragging && !dragEnded) onDragEnd(null)
     }
 }
 
