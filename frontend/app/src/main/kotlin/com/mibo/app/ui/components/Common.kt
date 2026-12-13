@@ -519,7 +519,7 @@ fun GlassCircleButton(
 }
 
 @Composable
-fun BackIconButton(onClick: () -> Unit, glassLabel: String? = null) {
+fun BackIconButton(glassLabel: String? = null, onClick: () -> Unit) {
     // 液态或高透任一开时全 app 返回键走玻璃圆钮同步；都关时保持原实色盘
     // （Miuix 玻璃小圆盘真机发黑，见下方注释，不回退到它）。
     if (glassLabel != null || liquidGlassActive(LocalLiquidBackdrop.current) ||
