@@ -806,7 +806,6 @@ fun MainShell(nav: NavState) {
         animationSpec = spring(dampingRatio = 0.85f, stiffness = 260f),
         label = "barsHideFraction",
     )
-    val coverProgress = LocalRouteTransition.current?.coverProgress ?: { 0f }
 
 
     Box(Modifier.fillMaxSize().nestedScroll(hideBarsConnection)) {
@@ -917,16 +916,9 @@ fun MainShell(nav: NavState) {
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .offset { IntOffset(0, -(200.dp * barsHideFraction.value).roundToPx()) }
-                        .graphicsLayer {
-                            // A detail page expanding over home: retire this bar in the
-                            // first half of the reveal (slide up + fade) so it never
-                            // ghosts against the detail top bar dropping in later.
-                            // The bottom bar deliberately does not move — it stays the
-                            // static anchor, and the detail toolbar rises over it.
-                            val cover = (coverProgress() / 0.45f).coerceIn(0f, 1f)
-                            translationY = -72.dp.toPx() * cover
-                            alpha = (1f - barsHideFraction.value) * (1f - cover)
-                        },
+                        // The bar rides its page: a pushed page slides over it with
+                        // parallax, so no cover-timed retire is needed any more.
+                        .graphicsLayer { alpha = 1f - barsHideFraction.value },
                 )
             }
         }

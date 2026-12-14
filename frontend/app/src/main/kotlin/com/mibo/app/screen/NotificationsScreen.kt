@@ -80,13 +80,11 @@ import com.mibo.app.ui.components.MemberBadge
 import com.mibo.app.ui.components.StatusCard
 import com.mibo.app.ui.components.WeiboText
 import com.mibo.app.ui.components.navBottomPadding
-import com.mibo.app.ui.expandOrigin
 import com.mibo.app.ui.glassBarContentTop
 import com.mibo.app.ui.layerBackdropIf
 import com.mibo.app.ui.twoRowListScrollAlpha
 import com.mibo.app.ui.pageContainerColor
 import com.mibo.app.ui.pinnedHeight
-import com.mibo.app.ui.rememberExpandOrigin
 import com.mibo.app.ui.AppBarSurface
 import com.mibo.app.ui.LocalBackdrop
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -343,22 +341,20 @@ fun NotificationsScreen(
                             }
                             if (tab == NotificationTab.AtWeibo) {
                                 itemsIndexed(state.statuses, key = { _, status -> status.id }) { index, status ->
-                                    val origin = rememberExpandOrigin()
-                                    // 未读的那条在卡片右上角叠一个红点（只叠加、不改 StatusCard 本身）。
+                                                                        // 未读的那条在卡片右上角叠一个红点（只叠加、不改 StatusCard 本身）。
                                     Box(Modifier.fillMaxWidth()) {
                                         StatusCard(
                                             status = status,
-                                            modifier = Modifier.expandOrigin(origin),
-                                            onOpen = { nav.push(Route.Detail(status.id, status.mid), origin) },
-                                            onOpenQuoted = { quoted, quotedOrigin ->
-                                                nav.push(Route.Detail(quoted.id, quoted.mid), quotedOrigin)
+                                            onOpen = { nav.push(Route.Detail(status.id, status.mid)) },
+                                            onOpenQuoted = { quoted ->
+                                                nav.push(Route.Detail(quoted.id, quoted.mid))
                                             },
                                             onUser = { if (it.id.isNotBlank()) nav.push(Route.Profile(it.id)) },
                                             onImage = { pics, idx -> nav.push(Route.Images(pics, idx)) },
                                             onVideo = { nav.push(Route.Video(it.url, it.title, it.isLive, it.altUrl, it.oid)) },
                                             onLike = { anchor -> scope.launch { state.toggleStatusLike(index, anchor) } },
                                             onRepost = { App.requestRepost(status) },
-                                            onComment = { nav.push(Route.Detail(status.id, status.mid), origin) },
+                                            onComment = { nav.push(Route.Detail(status.id, status.mid)) },
                                         )
                                         if (status.id in unreadIds) {
                                             Box(

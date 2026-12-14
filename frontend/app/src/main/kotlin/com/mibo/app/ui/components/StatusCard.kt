@@ -82,12 +82,10 @@ import com.mibo.app.data.WeiboVisibility
 import com.mibo.app.data.formatWeiboTime
 import com.mibo.app.data.superTopicId
 import com.mibo.app.ui.MiboIcons
-import com.mibo.app.ui.ExpandOrigin
 import com.mibo.app.ui.LocalLinkHandler
 import com.mibo.app.ui.LiveBadgeSize
 import com.mibo.app.ui.isLongImageAspect
 import com.mibo.app.ui.LocalImageOrigins
-import com.mibo.app.ui.expandOrigin
 import com.mibo.app.ui.buildCopyTextWithDirectLinks
 import com.mibo.app.ui.extractResolvablePhotoLinksFromHtml
 import com.mibo.app.ui.imageOrigin
@@ -96,7 +94,6 @@ import com.mibo.app.ui.isWeiboPhotoPageLink
 import com.mibo.app.ui.isWeiboWboxLink
 import com.mibo.app.ui.components.LocalImageSaver
 import com.mibo.app.ui.components.SaveImageItem
-import com.mibo.app.ui.rememberExpandOrigin
 import com.mibo.app.ui.resolveWeiboLink
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
@@ -156,7 +153,7 @@ fun StatusCard(
     onRepost: () -> Unit = {},
     onComment: () -> Unit = {},
     /** Opens the quoted post when it is tapped; the frame grows from and returns into that block. */
-    onOpenQuoted: ((Status, ExpandOrigin) -> Unit)? = null,
+    onOpenQuoted: ((Status) -> Unit)? = null,
     onDeleted: (() -> Unit)? = null,
     /** 信息流按官方 140 字规则折叠长文；详情页传 false，始终显示全文。 */
     foldLongText: Boolean = true,
@@ -1548,7 +1545,7 @@ fun RetweetBlock(    status: Status,
     onUser: (User) -> Unit,
     onImage: (List<Pic>, Int) -> Unit,
     onVideo: (VideoInfo) -> Unit,
-    onOpenQuoted: ((Status, ExpandOrigin) -> Unit)? = null,
+    onOpenQuoted: ((Status) -> Unit)? = null,
     actionsEnabled: Boolean = true,
     /** 当前块是否直接落在卡片面上：决定嵌套块的底色，卡片去掉后要反过来才看得见。 */
     onCard: Boolean = true,
@@ -1557,17 +1554,13 @@ fun RetweetBlock(    status: Status,
 ) {
     val scheme = MiuixTheme.colorScheme
     LaunchedEffect(status) { StatusMemory.remember(status) }
-    // The quoted post is a page of its own: it opens from the block it is drawn in and comes back
-    // into it, so the block carries the same expand origin a whole card does.
-    val quotedOrigin = rememberExpandOrigin(cornerRadius = 10.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .expandOrigin(quotedOrigin)
             .clip(RoundedCornerShape(10.dp))
             .background(nestedBlockTone(onCard))
             .clickable {
-                if (onOpenQuoted != null) onOpenQuoted(status, quotedOrigin) else onOpen()
+                if (onOpenQuoted != null) onOpenQuoted(status) else onOpen()
             }
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {

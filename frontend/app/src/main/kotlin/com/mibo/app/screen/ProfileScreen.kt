@@ -34,7 +34,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -116,12 +115,8 @@ import com.mibo.app.ui.PinnedBarDensity
 import com.mibo.app.ui.pinnedHeight
 import com.mibo.app.ui.pageContainerColor
 import com.mibo.app.ui.LocalImageOrigins
-import com.mibo.app.ui.LocalTopBarBounds
-import com.mibo.app.ui.attachToRow
-import com.mibo.app.ui.rememberExpandOrigin
 import com.mibo.app.ui.imageOrigin
 import com.mibo.app.ui.Route
-import com.mibo.app.ui.expandOrigin
 import com.mibo.app.ui.components.Avatar
 import com.mibo.app.ui.components.BackIconButton
 import com.mibo.app.ui.components.GlassCircleIconButton
@@ -1050,17 +1045,9 @@ fun ProfileContent(
                     is ProfileRow.LikeDivider -> LikeBatchDivider(row.label)
                     is ProfileRow.Entry -> {
                 val status = row.status
-                val origin = rememberExpandOrigin()
-                val topBar = LocalTopBarBounds.current
-                SideEffect {
-                    origin.listState = listState
-                    origin.rowKey = status.id
-                    origin.topBar = topBar
-                }
                 StatusCard(
                     status = status,
-                    modifier = Modifier.expandOrigin(origin),
-                    onOpen = { nav.push(Route.Detail(status.id, status.mid), origin) },
+                    onOpen = { nav.push(Route.Detail(status.id, status.mid)) },
                     onUser = { nav.push(Route.Profile(it.id)) },
                     onImage = { pics, i -> nav.push(Route.Images(pics, i)) },
                     onVideo = { nav.push(Route.Video(it.url, it.title, it.isLive, it.altUrl, it.oid)) },
@@ -1073,9 +1060,8 @@ fun ProfileContent(
                     },
                     onRepost = { App.requestRepost(status) },
                     onComment = { App.requestComment(status) },
-                    onOpenQuoted = { quoted, quotedOrigin ->
-                        quotedOrigin.attachToRow(listState, status.id, topBar)
-                        nav.push(Route.Detail(quoted.id, quoted.mid), quotedOrigin)
+                    onOpenQuoted = { quoted ->
+                        nav.push(Route.Detail(quoted.id, quoted.mid))
                     },
                 )
                     }

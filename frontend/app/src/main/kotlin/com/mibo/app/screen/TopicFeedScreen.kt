@@ -70,12 +70,10 @@ import com.mibo.app.ui.components.FullPageRefreshTexts
 import com.mibo.app.ui.components.LoadingState
 import com.mibo.app.ui.components.StatusCard
 import com.mibo.app.ui.components.navBottomPadding
-import com.mibo.app.ui.expandOrigin
 import com.mibo.app.ui.layerBackdropIf
 import com.mibo.app.ui.twoRowListScrollAlpha
 import com.mibo.app.ui.pageContainerColor
 import com.mibo.app.ui.pinnedHeight
-import com.mibo.app.ui.rememberExpandOrigin
 import com.mibo.app.ui.AppBarSurface
 import com.mibo.app.ui.LocalBackdrop
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -218,13 +216,11 @@ fun TopicFeedScreen(nav: NavState, topic: String) {
                             }
                         }
                         itemsIndexed(store.items, key = { _, s -> "${channel.type}_${s.id}" }) { index, status ->
-                            val origin = rememberExpandOrigin()
-                            StatusCard(
+                                                        StatusCard(
                                 status = status,
-                                modifier = Modifier.expandOrigin(origin),
-                                onOpen = { nav.push(Route.Detail(status.id, status.mid), origin) },
-                                onOpenQuoted = { quoted, quotedOrigin ->
-                                    nav.push(Route.Detail(quoted.id, quoted.mid), quotedOrigin)
+                                onOpen = { nav.push(Route.Detail(status.id, status.mid)) },
+                                onOpenQuoted = { quoted ->
+                                    nav.push(Route.Detail(quoted.id, quoted.mid))
                                 },
                                 onUser = { nav.push(Route.Profile(it.id)) },
                                 onImage = { pics, i -> nav.push(Route.Images(pics, i)) },

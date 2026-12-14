@@ -67,12 +67,10 @@ import com.mibo.app.ui.components.FullPageRefreshTexts
 import com.mibo.app.ui.components.LoadingState
 import com.mibo.app.ui.components.StatusCard
 import com.mibo.app.ui.components.navBottomPadding
-import com.mibo.app.ui.expandOrigin
 import com.mibo.app.ui.layerBackdropIf
 import com.mibo.app.ui.twoRowListScrollAlpha
 import com.mibo.app.ui.pageContainerColor
 import com.mibo.app.ui.pinnedHeight
-import com.mibo.app.ui.rememberExpandOrigin
 import com.mibo.app.ui.AppBarSurface
 import com.mibo.app.ui.LocalBackdrop
 import top.yukonga.miuix.kmp.basic.PullToRefresh
@@ -335,21 +333,19 @@ fun SuperTopicScreen(nav: NavState, containerId: String, fallbackUrl: String) {
                                 }
                             }
                             itemsIndexed(feed.items, key = { _, status -> "${tab.containerId}-${status.id}" }) { index, status ->
-                                val origin = rememberExpandOrigin()
-                                StatusCard(
+                                                                StatusCard(
                                     status = status,
-                                    modifier = Modifier.expandOrigin(origin),
                                     actionsEnabled = !feed.readOnly,
-                                    onOpen = { nav.push(Route.Detail(status.id, status.mid, feed.readOnly), origin) },
-                                    onOpenQuoted = { quoted, quotedOrigin ->
-                                        nav.push(Route.Detail(quoted.id, quoted.mid, feed.readOnly), quotedOrigin)
+                                    onOpen = { nav.push(Route.Detail(status.id, status.mid, feed.readOnly)) },
+                                    onOpenQuoted = { quoted ->
+                                        nav.push(Route.Detail(quoted.id, quoted.mid, feed.readOnly))
                                     },
                                     onUser = { if (it.id.isNotBlank()) nav.push(Route.Profile(it.id)) },
                                     onImage = { pics, idx -> nav.push(Route.Images(pics, idx)) },
                                     onVideo = { nav.push(Route.Video(it.url, it.title, it.isLive, it.altUrl, it.oid)) },
                                     onLike = { anchor -> scope.launch { feed.like(index, anchor) } },
                                     onRepost = { App.requestRepost(status) },
-                                    onComment = { nav.push(Route.Detail(status.id, status.mid, feed.readOnly), origin) },
+                                    onComment = { nav.push(Route.Detail(status.id, status.mid, feed.readOnly)) },
                                 )
                             }
                             if (feed.items.isNotEmpty()) {

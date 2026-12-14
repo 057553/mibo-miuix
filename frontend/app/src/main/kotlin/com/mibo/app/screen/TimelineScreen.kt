@@ -22,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,12 +53,8 @@ import com.mibo.app.data.Status
 import com.mibo.app.data.isKeywordBlocked
 import com.mibo.app.data.parseWeiboTimeMillis
 import com.mibo.app.ui.NavState
-import com.mibo.app.ui.LocalTopBarBounds
 import com.mibo.app.ui.FeedTitleRowHeight
-import com.mibo.app.ui.attachToRow
-import com.mibo.app.ui.rememberExpandOrigin
 import com.mibo.app.ui.Route
-import com.mibo.app.ui.expandOrigin
 import com.mibo.app.ui.components.EmptyState
 import com.mibo.app.ui.components.MiboRefreshSpinner
 import com.mibo.app.ui.components.ErrorState
@@ -1231,19 +1226,10 @@ private fun TimelinePage(
                     is FeedEntry.Post -> {
                         val status = entry.status
                         val index = entry.statusIndex
-                        val origin = rememberExpandOrigin()
-                        val topBar = LocalTopBarBounds.current
-                        // Hand the card's list and bar to the origin so a return can lift the row out from
-                        // under the bar instead of drawing the card over it.
-                        SideEffect {
-                            origin.listState = listState
-                            origin.rowKey = status.id
-                            origin.topBar = topBar
-                        }
                         StatusCard(
                             status = status,
-                            modifier = Modifier.expandOrigin(origin).testTag("feed_card_$index"),
-                            onOpen = { nav.push(Route.Detail(status.id, status.mid, store.readOnly), origin) },
+                            modifier = Modifier.testTag("feed_card_$index"),
+                            onOpen = { nav.push(Route.Detail(status.id, status.mid, store.readOnly)) },
                             onUser = { nav.push(Route.Profile(it.id)) },
                             onImage = { pics, i -> nav.push(Route.Images(pics, i)) },
                             onVideo = { nav.push(Route.Video(it.url, it.title, it.isLive, it.altUrl, it.oid)) },
@@ -1251,9 +1237,8 @@ private fun TimelinePage(
                             onRepost = { App.requestRepost(status) },
                             onComment = { App.requestComment(status) },
                             actionsEnabled = !store.readOnly,
-                            onOpenQuoted = { quoted, quotedOrigin ->
-                                quotedOrigin.attachToRow(listState, status.id, topBar)
-                                nav.push(Route.Detail(quoted.id, quoted.mid, store.readOnly), quotedOrigin)
+                            onOpenQuoted = { quoted ->
+                                nav.push(Route.Detail(quoted.id, quoted.mid, store.readOnly))
                             },
                         )
                     }

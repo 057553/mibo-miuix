@@ -4,31 +4,16 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -42,34 +27,31 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 val ExpandEasing = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)
 const val RouteSlideMillis = 320
 const val RouteParallaxDivisor = 4f
 
 /**
- * The one motion of the card reveal (see ExpandLayer in Root.kt): a spring, shared by the
- * way out of the card and the way back in, so the two directions are one physical motion
- * read in opposite directions and a release mid-gesture hands its momentum to the settle
- * instead of restarting from a curve's fixed first frame. Same values as the capsule
- * reveal in Sonara (damping 0.86, stiffness 210), whose on-device feel is already proven.
+ * The one motion of every pushed page, detail included: a critically damped spring
+ * read forwards on the way in and backwards on the way out. Damping 1.0 means no
+ * overshoot past either edge, and stiffness 280 puts the visible travel in the
+ * 320-400ms range, fast off the tap and decelerating into place. One spring both
+ * ways is what lets a predictive-back release hand its finger velocity straight
+ * to the settle, whichever way the page ends up going, with no seam.
  */
-val ExpandRevealSpring: AnimationSpec<Float> =
-    spring(dampingRatio = 0.86f, stiffness = 210f, visibilityThreshold = 0.0005f)
+val RouteSlideSpring: AnimationSpec<Float> =
+    spring(dampingRatio = 1f, stiffness = 280f, visibilityThreshold = 0.001f)
+
+/** Kept name for the image viewer's exit, which shares the house spring. */
+val ExpandRevealSpring: AnimationSpec<Float> = RouteSlideSpring
 
 /**
- * Progress threshold at which a card-page exit releases the entry from the stack.
- * Kept very low on purpose: the frame's top edge sits at card.top * (1 - p), so
- * releasing at p = 0.04 with the card low on screen removed the entry while the
- * snapshot still floated some sixty pixels above its card, and the card snapped the
- * rest of the way in one frame, the abrupt end of every return. At 0.006 the frame
- * is within a few pixels of the card on every edge, the snapshot alone holds it
- * (well below the crossfade interval, see morphCrossfade), and removal swaps it for
- * the identical card underneath without a visible step. The spring's tail between
- * the two thresholds is short; holding input for it is cheaper than the jump.
+ * Progress at which a slide exit releases the entry: the page is within a few
+ * pixels of fully off-screen, so removal cannot step, and the spring's long
+ * critically damped tail does not hold input hostage.
  */
-private const val ExpandExitLandedProgress = 0.006f
+private const val SlideExitLandedProgress = 0.004f
 
 /**
  * Image-viewer exit threshold, read against the viewer's own shrink in openFrame
@@ -94,53 +76,17 @@ const val ImageZoomMillis = 420
 class RouteTransition(
     val progress: () -> Float,
     val exiting: () -> Boolean,
-    // How far a card-expand page above this one has covered it (0 = uncovered,
-    // 1 = fully covered). Lets the covered page retire its own chrome — the home
-    // top bar slides up and fades early — instead of both pages' bars ghosting
-    // through each other during the reveal.
-    val coverProgress: () -> Float = { 0f },
     val offset: () -> Offset = { Offset.Zero },
     val onHasReturnTarget: (Boolean) -> Unit = {},
 )
 
 val LocalRouteTransition = staticCompositionLocalOf<RouteTransition?> { null }
+internal val LocalCurrentNavEntry = staticCompositionLocalOf<NavEntry?> { null }
 
-/**
- * The bounds of the card a detail page grows from. Captured by [expandOrigin] on the
- * feed card and handed to [NavState.push] so the detail page can animate from the card
- * rect instead of sliding in from the right.
- */
-@Stable
-class ExpandOrigin(
-    val layer: GraphicsLayer,
-    val cornerRadius: Dp = 24.dp,
-) {
-    var bounds by mutableStateOf<Rect?>(null)
-
-    /**
-     * Bumped to force the card to redraw and re-record [layer]. The snapshot is taken at the
-     * moment the card is tapped, so a page leaving later refreshes it to hand back the card as
-     * it looks then instead of as it looked under the finger.
-     */
-    var refreshKey by mutableIntStateOf(0)
-
-    /**
-     * The list the card lives in. A card that is half scrolled under the floating bar hands the
-     * page a rect that reaches under that bar, and the frame the detail page grows from — and
-     * shrinks back into — is drawn above the bar. Rather than layering the frame differently, the
-     * list is scrolled just far enough to bring the card out from under the bar, so the return
-     * lands on a card the bar cannot cover.
-     */
-    var listState: LazyListState? = null
-
-    /** The bar floating over [listState]; its bottom edge is the line the card has to clear. */
-    var topBar: TopBarBounds? = null
-
-    /** The card's key in [listState], used to check the card is still on screen before moving it. */
-    var rowKey: Any? = null
-
-    /** How far past the bar's own edge its material keeps drawing, in pixels. */
-    var clearancePx: Float = 0f
+@Composable
+internal fun rememberIsTopRoute(nav: NavState): Boolean {
+    val current = LocalCurrentNavEntry.current ?: return false
+    return nav.stack.lastOrNull { !it.exiting } === current
 }
 
 /**
@@ -150,130 +96,11 @@ class ExpandOrigin(
 internal object MiboPredictiveBackMotion {
     const val MIN_IMAGE_FLING_EXIT_MILLIS = 280
 
-    /** 跟手拖动的速度上限（换算成 px/s 后再钳制）。 */
-    val MaxFlingSpeed: Dp = 240.dp
-
     fun flingDecaySpec(millis: Int): AnimationSpec<Offset> =
         tween(millis, easing = FastOutSlowInEasing)
 
     fun flingReturnSpringSpec(): AnimationSpec<Offset> =
         spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
-}
-
-/**
- * 跟手返回时记录手指轨迹：返回当前偏移，并按最近一段位移估算松手速度。
- * （原 COUI PredictiveBackDragTracker 的本地等价物。）
- */
-internal class PredictiveBackDragTracker {
-    private var started = false
-    private var startX = 0f
-    private var startY = 0f
-    private var lastX = 0f
-    private var lastY = 0f
-    private var lastTimeMillis = 0L
-    private var velocityX = 0f
-    private var velocityY = 0f
-
-    fun record(touchX: Float, touchY: Float, frameTimeMillis: Long): Offset {
-        if (!started) {
-            started = true
-            startX = touchX
-            startY = touchY
-            lastX = touchX
-            lastY = touchY
-            lastTimeMillis = frameTimeMillis
-            return Offset.Zero
-        }
-        val dt = (frameTimeMillis - lastTimeMillis).coerceAtLeast(1L)
-        velocityX = (touchX - lastX) / dt * 1000f
-        velocityY = (touchY - lastY) / dt * 1000f
-        lastX = touchX
-        lastY = touchY
-        lastTimeMillis = frameTimeMillis
-        return Offset(touchX - startX, touchY - startY)
-    }
-
-    fun velocityPxPerSec(maxSpeedPx: Float): Offset = Offset(
-        velocityX.coerceIn(-maxSpeedPx, maxSpeedPx),
-        velocityY.coerceIn(-maxSpeedPx, maxSpeedPx),
-    )
-}
-
-@Composable
-fun rememberExpandOrigin(cornerRadius: Dp = 24.dp): ExpandOrigin {
-    val layer = rememberGraphicsLayer()
-    val clearance = with(LocalDensity.current) { AppBarGlassExtraHeight.toPx() }
-    return remember(layer, cornerRadius, clearance) {
-        ExpandOrigin(layer, cornerRadius).apply { clearancePx = clearance }
-    }
-}
-
-@Stable
-internal class ExpandOriginVisibility(
-    private val stack: List<NavEntry>,
-    private val paneEntry: () -> NavEntry? = { null },
-) {
-    fun isHidden(origin: ExpandOrigin, currentEntry: NavEntry?): Boolean {
-        val startIndex = if (currentEntry != null) {
-            val idx = stack.indexOfFirst { it === currentEntry }
-            if (idx >= 0) idx + 1 else 1
-        } else {
-            1
-        }
-        val pane = paneEntry()
-        for (i in stack.lastIndex downTo startIndex) {
-            val entry = stack[i]
-            // A page in the right pane sits beside the list, not over it: the card it was opened
-            // from stays visible, so its snapshot must keep drawing.
-            if (entry === pane) continue
-            if (!entry.expand) continue
-            if (matches(entry.origin, origin)) return true
-        }
-        return false
-    }
-
-    private fun matches(active: ExpandOrigin?, candidate: ExpandOrigin): Boolean {
-        if (active == null) return false
-        if (active === candidate) return true
-        // The row recomposes while the page is open and hands back a fresh origin object
-        // for the same card; the row key is what still recognises it as the same card,
-        // and without it the list would draw the card again under the morph frame.
-        val key = active.rowKey
-        return key != null && key == candidate.rowKey
-    }
-}
-
-internal val LocalExpandOriginVisibility = staticCompositionLocalOf<ExpandOriginVisibility?> { null }
-internal val LocalCurrentNavEntry = staticCompositionLocalOf<NavEntry?> { null }
-
-@Composable
-internal fun rememberIsTopRoute(nav: NavState): Boolean {
-    val current = LocalCurrentNavEntry.current ?: return false
-    return nav.stack.lastOrNull { !it.exiting } === current
-}
-
-@Composable
-fun Modifier.expandOrigin(origin: ExpandOrigin): Modifier {
-    val visibility = LocalExpandOriginVisibility.current
-    val currentEntry = LocalCurrentNavEntry.current
-    // The full rect, not the part left visible by the list viewport: a card scrolled half off
-    // the screen would otherwise hand the page a shorter frame than the card it grows from.
-    return onGloballyPositioned {
-        origin.bounds = Rect(
-            it.positionInRoot(),
-            Size(it.size.width.toFloat(), it.size.height.toFloat()),
-        )
-    }
-        .drawWithContent {
-            // Reading the key makes a refresh request invalidate this draw, which re-records
-            // the snapshot with the card as it looks now. Even when hidden from the list below,
-            // keep recording so the expanding/shrinking frame holds an up-to-date card snapshot.
-            origin.refreshKey
-            origin.layer.record { this@drawWithContent.drawContent() }
-            if (visibility?.isHidden(origin, currentEntry) != true) {
-                drawLayer(origin.layer)
-            }
-        }
 }
 
 sealed interface Route {
@@ -320,7 +147,6 @@ sealed interface Route {
 
 class NavEntry(
     val route: Route,
-    val origin: ExpandOrigin? = null,
     initialProgress: Float = 1f,
 ) {
     val id = nextId++
@@ -331,15 +157,6 @@ class NavEntry(
     /** True while a back gesture is pulling this entry away, before it is actually popped. */
     var previewing by mutableStateOf(false)
 
-    /**
-     * The card rect the exit animation aims at, frozen the moment the exit starts. The live
-     * [ExpandOrigin.bounds] keeps tracking the card's layout while the page shrinks — the list
-     * settling, the snapshot re-recording, an image finishing loading — and every small update
-     * re-aims the frame mid-flight, which reads on screen as the whole page shaking. Aiming at
-     * one frozen rect for the whole exit removes that class of jitter entirely.
-     */
-    var exitBounds by mutableStateOf<Rect?>(null)
-
     /** Bumped on each predictive-back attempt so an interrupted cancel ease-back won't clear a newer gesture. */
     var previewGeneration = 0
 
@@ -348,11 +165,6 @@ class NavEntry(
 
     /** Whether an image viewer entry has a thumbnail origin to return into when flinging back. */
     var hasReturnTarget = true
-
-    /** True while predictive back is running with follow-finger trajectory enabled. */
-    var followFlingActive by mutableStateOf(false)
-
-    val expand: Boolean get() = route is Route.Detail && origin?.bounds != null
 
     /**
      * The viewer grows out of the thumbnail that was tapped rather than sliding in from the right.
@@ -417,7 +229,7 @@ class NavState {
         App.settings.applyMainTab(index)
     }
 
-    fun push(route: Route, origin: ExpandOrigin? = null) {
+    fun push(route: Route) {
         navigationVersion++
         // Tapping another post while a detail sits in the pane swaps the pane's page. Stacking it
         // would cover the split with a third full-screen page the user never asked for.
@@ -429,48 +241,23 @@ class NavState {
             return
         }
         // A page hosted in the pane is already on screen beside the list, so it arrives settled
-        // instead of sliding in or growing out of its card over the list.
+        // instead of sliding in over the list.
         val opensInPane = wide && route is Route.Detail && stack.size == 1 &&
             stack[0].route is Route.Main
-        val entry = NavEntry(
-            route,
-            // The pane has no frame to grow from or return into; the card stays in the list.
-            if (opensInPane) null else origin,
-            initialProgress = if (opensInPane) 1f else 0f,
-        )
+        val entry = NavEntry(route, initialProgress = if (opensInPane) 1f else 0f)
         stack.add(entry)
         if (opensInPane) return
         val scope = host ?: return
         scope.launch {
             withFrameNanos { }
-            val expand = entry.expand
             // The frame yield may race with back, reset, or another page opening. A back
             // gesture already pulling the page owns its progress; starting the enter
-            // spring would fight the finger. Only the gesture in progress blocks it —
-            // a generation bumped by an earlier, finished gesture must not.
-            if (expand && (stack.lastOrNull() !== entry || entry.exiting ||
-                    entry.previewing)) return@launch
-            if (expand) {
-                // One spring drives the whole morph: frame, crossfade and list retreat
-                // all read this progress (see ExpandLayer in Root.kt).
-                entry.progress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = DetailEnterSpring,
-                )
+            // spring would fight the finger.
+            if (stack.lastOrNull() !== entry || entry.exiting || entry.previewing) return@launch
+            if (entry.growsFromImage) {
+                entry.progress.animateTo(1f, tween(ImageZoomMillis, easing = ExpandEasing))
             } else {
-                val millis = when {
-                    entry.growsFromImage -> ImageZoomMillis
-                    else -> RouteSlideMillis
-                }
-                entry.progress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(millis, easing = ExpandEasing),
-                )
-            }
-            // The opening page covers the list by now, so moving the row out from under the bar
-            // cannot be seen, and the row is already clear when the page shrinks back into it.
-            if (!expand || (stack.lastOrNull() === entry && !entry.exiting && !entry.previewing)) {
-                alignCardBelowBar(entry.origin)
+                entry.progress.animateTo(1f, RouteSlideSpring)
             }
         }
     }
@@ -495,97 +282,57 @@ class NavState {
             entry.previewReturnJob = null
         }
         navigationVersion++
-        // A pane page never covered the list, so it hands the window back at once instead of
-        // shrinking into a card the user can still see.
+        // A pane page never covered the list, so it hands the window back at once.
         if (entry === paneEntry) {
             entry.exiting = true
             stack.remove(entry)
             return
         }
         entry.exiting = true
-        entry.origin?.let { it.refreshKey++ }
         val scope = host
         if (scope == null) {
             stack.remove(entry)
             return
         }
         scope.launch {
-            val expand = entry.expand
-            // A preview already froze its landing rect. Do not move the row or retarget it at commit.
-            if (!(expand && entry.previewing)) {
-                alignCardBelowBar(entry.origin)
-                entry.exitBounds = entry.origin?.bounds
-            }
             val hasFlingOffset = entry.offset.value != Offset.Zero || initialVelocity != Offset.Zero
             coroutineScope {
-                if (expand) {
+                if (entry.growsFromImage) {
                     launch {
-                        // Detail pages use their dedicated exit spring; gesture velocity is
-                        // passed through because predictive samples arrive via snapTo.
+                        // The exit runs on the house spring, not the entrance's tween:
+                        // the tween starts at zero velocity whatever speed the page
+                        // already has, so a release mid-gesture braked to a standstill
+                        // and re-accelerated. The spring takes the gesture's speed.
                         entry.progress.animateTo(
                             targetValue = 0f,
-                            animationSpec = DetailExitSpring,
+                            animationSpec = ExpandRevealSpring,
                             initialVelocity = initialProgressVelocity,
                         )
                     }
                     launch {
-                        // Wait one frame so animateTo has started before checking the
-                        // visual landing threshold; stop both animatables at that point.
                         withFrameNanos { }
-                        // Landing means both animatables are home. Stopping while a
-                        // fling offset still held the frame away from the card removed
-                        // the entry mid-offset and the card jumped back by that much.
-                        while (entry.progress.value > ExpandExitLandedProgress ||
-                            entry.offset.value.getDistance() > 2f
-                        ) {
+                        while (entry.progress.value > ImageExitLandedProgress) {
                             withFrameNanos { }
                         }
                         entry.progress.stop()
                         entry.offset.stop()
                     }
                 } else {
-                    if (entry.growsFromImage) {
-                        launch {
-                            // The exit runs on the same spring as the card reveal,
-                            // not the entrance's tween. The tween's easing starts
-                            // at zero velocity whatever speed the page already
-                            // has, so a release mid-gesture braked the window to
-                            // a standstill and re-accelerated it from the curve's
-                            // fixed first frame — the catch in the return that
-                            // the card pages fixed by handing the spring the
-                            // gesture's own speed (initialProgressVelocity).
-                            // From rest (the close button, a plain back press)
-                            // the spring is simply the house motion, and the
-                            // landed watcher below still cuts its settle tail.
-                            // The entrance keeps its tween: it starts from rest
-                            // under the finger legitimately, and it is not this
-                            // exit's business.
-                            entry.progress.animateTo(
-                                targetValue = 0f,
-                                animationSpec = ExpandRevealSpring,
-                                initialVelocity = initialProgressVelocity,
-                            )
-                        }
-                        launch {
-                            // Release input at visual landing. Yield one frame so the
-                            // progress and offset animations have both started before
-                            // either animatable is stopped.
+                    // The same spring as the entrance, read backwards, fed the
+                    // gesture's release velocity so the page never catches.
+                    launch {
+                        entry.progress.animateTo(
+                            targetValue = 0f,
+                            animationSpec = RouteSlideSpring,
+                            initialVelocity = initialProgressVelocity,
+                        )
+                    }
+                    launch {
+                        withFrameNanos { }
+                        while (entry.progress.value > SlideExitLandedProgress) {
                             withFrameNanos { }
-                            while (entry.progress.value > ImageExitLandedProgress) {
-                                withFrameNanos { }
-                            }
-                            entry.progress.stop()
-                            entry.offset.stop()
                         }
-                    } else {
-                        val remaining = entry.progress.value.coerceIn(0f, 1f)
-                        val millis = (RouteSlideMillis * remaining).roundToInt().coerceAtLeast(1)
-                        launch {
-                            entry.progress.animateTo(
-                                targetValue = 0f,
-                                animationSpec = tween(millis, easing = ExpandEasing),
-                            )
-                        }
+                        entry.progress.stop()
                     }
                 }
                 if (hasFlingOffset) {
@@ -593,7 +340,7 @@ class NavState {
                         if (entry.growsFromImage && !entry.hasReturnTarget) {
                             val flingRemaining = entry.progress.value.coerceIn(0f, 1f)
                             val flingMillis = maxOf(
-                                (ImageZoomMillis * flingRemaining).roundToInt().coerceAtLeast(1),
+                                (ImageZoomMillis * flingRemaining).toInt().coerceAtLeast(1),
                                 MiboPredictiveBackMotion.MIN_IMAGE_FLING_EXIT_MILLIS,
                             )
                             entry.offset.animateTo(
@@ -637,51 +384,5 @@ class NavState {
         entry.exiting = true
         stack.remove(entry)
         navigationVersion++
-    }
-}
-
-/**
- * Points [origin] at the row it is drawn in, so a page returning into it can move that row clear of
- * the bar. A whole card is composed knowing its row; a quoted block inside a card lives in the same
- * row as that card, so it borrows the card's row when it is tapped.
- */
-fun ExpandOrigin.attachToRow(listState: LazyListState?, rowKey: Any?, topBar: TopBarBounds?) {
-    this.listState = listState
-    this.rowKey = rowKey
-    this.topBar = topBar
-}
-
-/**
- * Scrolls the list that owns [origin] just far enough to bring the card's top edge below the bar.
- *
- * The frame a detail page grows from and shrinks back into is drawn on the page's own layer, above
- * the bar the covered list keeps underneath it, so a card sitting half under the bar comes back
- * drawn over it. Moving the row instead of restacking the frame leaves the bar where it is: the
- * card ends up somewhere the bar cannot cover it, and nothing has to be raised or reordered.
- *
- * Scrolling the list back down can bring the bar's collapsing title row back, which moves the line
- * the bar ends at, so the move is measured again until the two agree.
- */
-internal suspend fun alignCardBelowBar(origin: ExpandOrigin?) {
-    if (origin == null) return
-    val state = origin.listState ?: return
-    val bar = origin.topBar ?: return
-    repeat(4) {
-        val line = bar.bottom
-        if (line <= 0f) return
-        // The row may have been dropped by a refresh while the page was open; a stale rect would
-        // scroll the list to nowhere.
-        val onScreen = origin.rowKey?.let { key ->
-            state.layoutInfo.visibleItemsInfo.any { it.key == key }
-        } ?: false
-        if (!onScreen) return
-        val top = origin.bounds?.top ?: return
-        val delta = line + origin.clearancePx - top
-        if (delta <= 0.5f) return
-        // A list already at its start cannot move any further up; the row is as clear as it gets.
-        if (state.scrollBy(-delta) == 0f) return
-        // One frame for the list to lay out again, one for the bar to report its new edge.
-        withFrameNanos { }
-        withFrameNanos { }
     }
 }
