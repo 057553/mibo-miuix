@@ -3426,6 +3426,20 @@ class Repo(private val context: Context, private val store: Store) {
     private val hotflowCommentIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val hotflowReplyCids = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
+    /**
+     * hotflow 未命中（被拒/空首屏/异常）的负缓存：客户端通道每开一帖先试 hotflow
+     * 再回落容器，命中不了时等于白等一轮 RTT 才开始真正拉评论。同一帖 5 分钟内
+     * 不再重试 hotflow、直走容器；强制刷新（force）不受限，命中后立即清除。
+     */
+    private val hotflowMissAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun hotflowRecentlyMissed(key: String): Boolean {
+        val at = hotflowMissAt[key] ?: return false
+        if (System.currentTimeMillis() - at < 5 * 60 * 1000L) return true
+        hotflowMissAt.remove(key)
+        return false
+    }
+
     private suspend fun tryHotflowComments(
         id: String,
         mid: String,
@@ -3648,13 +3662,17 @@ class Repo(private val context: Context, private val store: Store) {
             }
             // Share 3.9.6 客户端通道的 comments/build_comments 渠道较老，有时不返回铁粉/钻粉 comment_badge；
             // 有可用 SUB Cookie 时优先走 H5 hotflow 拿完整粉丝标识，被拒或空结果立即回落容器通道。
-            if (maxId.isNullOrBlank() || hotflowCommentIds.contains(id)) {
+            if ((maxId.isNullOrBlank() || hotflowCommentIds.contains(id)) &&
+                (force || !hotflowRecentlyMissed("c:$id"))
+            ) {
                 val hotflowPage = tryHotflowComments(id, mid, maxId, maxIdType, force, cookie())
                 if (hotflowPage != null) {
                     hotflowCommentIds.add(id)
+                    hotflowMissAt.remove("c:$id")
                     return hotflowPage
                 }
                 hotflowCommentIds.remove(id)
+                if (maxId.isNullOrBlank()) hotflowMissAt["c:$id"] = System.currentTimeMillis()
             }
             val params = LinkedHashMap<String, String?>()
             params["id"] = id
@@ -3783,13 +3801,17 @@ class Repo(private val context: Context, private val store: Store) {
         force: Boolean = false,
     ): CommentPage {
         if (isClientChannel()) {
-            if (maxId.isNullOrBlank() || hotflowReplyCids.contains(cid)) {
+            if ((maxId.isNullOrBlank() || hotflowReplyCids.contains(cid)) &&
+                (force || !hotflowRecentlyMissed("r:$cid"))
+            ) {
                 val hotflowPage = tryHotflowReplies(cid, maxId, maxIdType, force, cookie())
                 if (hotflowPage != null) {
                     hotflowReplyCids.add(cid)
+                    hotflowMissAt.remove("r:$cid")
                     return hotflowPage
                 }
                 hotflowReplyCids.remove(cid)
+                if (maxId.isNullOrBlank()) hotflowMissAt["r:$cid"] = System.currentTimeMillis()
             }
             val params = LinkedHashMap<String, String?>()
             params["id"] = cid
