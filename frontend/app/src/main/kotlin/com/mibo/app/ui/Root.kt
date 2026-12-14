@@ -888,7 +888,7 @@ private fun ExpandLayer(
                         val anchor = visibleAnchor(
                             bounds, size.width.toFloat(), size.height.toFloat(),
                         )
-                        if (anchor == null || size.width == 0 || size.height == 0 ||
+                        if (anchor == null || size.width == 0f || size.height == 0f ||
                             (p == 1f && offset() == Offset.Zero)
                         ) {
                             scaleX = 1f
