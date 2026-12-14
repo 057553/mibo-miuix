@@ -64,8 +64,6 @@ import com.mibo.app.ui.components.MemberBadge
 import com.mibo.app.ui.components.StatusCard
 import com.mibo.app.ui.components.UserRow
 import com.mibo.app.ui.components.fmtCount
-import com.mibo.app.ui.expandOrigin
-import com.mibo.app.ui.rememberExpandOrigin
 import com.mibo.app.ui.resolveWeiboLink
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -189,7 +187,7 @@ class SearchResultsState(
         token: Int,
         onResetFeatured: ((List<SearchFeaturedUser>) -> Unit)? = null,
         fetch: suspend (page: Int) -> FeedPage,
-    ) {
+   ) {
         val nextPage = if (reset) 1 else target.page
         val pageResult = fetch(nextPage)
         if (token != requestToken) return
@@ -211,7 +209,7 @@ class SearchResultsState(
         reset: Boolean,
         token: Int,
         fetch: suspend (page: Int) -> List<TopicItem>,
-    ) {
+   ) {
         val nextPage = if (reset) 1 else target.page
         val pageItems = fetch(nextPage)
         if (token != requestToken) return
@@ -249,7 +247,7 @@ class SearchResultsState(
                         featuredUsers.clear()
                         if (sort == SearchSort.Comprehensive) featuredUsers.addAll(list)
                     },
-                ) { nextPage -> App.repo.search(keyword, nextPage, force = f, sort = sort) }
+               ) { nextPage -> App.repo.search(keyword, nextPage, force = f, sort = sort) }
 
                 SearchTab.Users -> {
                     val nextPage = if (reset) 1 else users.page
@@ -409,7 +407,7 @@ fun TopicRow(
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-    ) {
+   ) {
         if (topic.pic.isNotBlank()) {
             val shape = remember { RoundedCornerShape(10.dp) }
             AsyncImage(
@@ -420,7 +418,7 @@ fun TopicRow(
                     .size(44.dp)
                     .clip(shape)
                     .background(scheme.surfaceContainerHigh),
-            )
+           )
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
@@ -430,7 +428,7 @@ fun TopicRow(
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-            )
+           )
             val meta = listOf(topic.desc1, topic.desc2)
                 .filter { it.isNotBlank() }
                 .joinToString(" · ")
@@ -442,7 +440,7 @@ fun TopicRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 3.dp),
-                )
+               )
             }
         }
     }
@@ -464,13 +462,13 @@ private fun SearchFeaturedUserCard(
         modifier = modifier.fillMaxWidth(),
         cornerRadius = CardDefaults.CornerRadius,
         insideMargin = PaddingValues(14.dp),
-    ) {
+   ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(onClick = onOpenProfile),
-        ) {
+       ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Avatar(user.avatar, 52.dp, verifiedKind = user.verifiedKind)
                 Spacer(Modifier.width(12.dp))
@@ -478,7 +476,7 @@ private fun SearchFeaturedUserCard(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
+                   ) {
                         Text(
                             text = user.name,
                             fontSize = 16.sp,
@@ -486,7 +484,7 @@ private fun SearchFeaturedUserCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
-                        )
+                       )
                         if (tag != null) {
                             FollowTagBadge(tag, compact = true)
                         }
@@ -503,7 +501,7 @@ private fun SearchFeaturedUserCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 3.dp),
-                        )
+                       )
                     }
                 }
                 if (canFollow) {
@@ -513,7 +511,7 @@ private fun SearchFeaturedUserCard(
                         onClick = onFollowClick,
                         colors = if (user.following) ButtonDefaults.textButtonColors() else ButtonDefaults.textButtonColorsPrimary(),
                                 modifier = Modifier.testTag("search_featured_follow"),
-                    )
+                   )
                 }
             }
 
@@ -528,7 +526,7 @@ private fun SearchFeaturedUserCard(
                     fontSize = 12.sp,
                     color = scheme.onSurfaceSecondary,
                     modifier = Modifier.padding(top = 10.dp),
-                )
+               )
             }
             if (user.description.isNotBlank() && user.description != featured.desc1) {
                 Text(
@@ -538,7 +536,7 @@ private fun SearchFeaturedUserCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 6.dp),
-                )
+               )
             }
             if (featured.desc2.isNotBlank()) {
                 Text(
@@ -557,8 +555,8 @@ private fun SearchFeaturedUserCard(
                             } else {
                                 Modifier
                             },
-                        ),
-                )
+                       ),
+               )
             }
         }
     }
@@ -575,8 +573,8 @@ fun openTopicDestination(
             Route.SuperTopic(
                 id,
                 resolveWeiboLink(topic.scheme) ?: "https://m.weibo.cn/p/index?containerid=$id",
-            ),
-        )
+           ),
+       )
         return
     }
     if (topic.scheme.isNotBlank()) {
@@ -622,7 +620,7 @@ fun SearchFilterMenu(
                     hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
                     state.selectTab(tabItem)
                 },
-            )
+           )
         }
         val sortChildren = SearchSort.entries.map { sortItem ->
             DropdownItem(
@@ -632,17 +630,17 @@ fun SearchFilterMenu(
                     hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
                     state.selectSort(sortItem)
                 },
-            )
+           )
         }
         val sortEntry = DropdownItem(
             text = "排序方式",
             enabled = state.tab == SearchTab.Weibo,
             children = sortChildren,
-        )
+       )
         listOf(
             DropdownEntry(items = listOf(sortEntry)),
             DropdownEntry(items = categoryItems),
-        )
+       )
     }
 
     Box(modifier) {
@@ -653,7 +651,7 @@ fun SearchFilterMenu(
             popupPositionProvider = dropdownPositionProvider,
             alignment = PopupPositionProvider.Align.Start,
             collapseOnSelection = true,
-        )
+       )
     }
 }
 
@@ -676,7 +674,7 @@ fun LazyListScope.searchResultsItems(
                 itemsIndexed(
                     state.featuredUsers,
                     key = { _, f -> "featured_${f.user.id}" },
-                ) { idx, featured ->
+               ) { idx, featured ->
                     val linkHandler = LocalLinkHandler.current
                     Box(Modifier.padding(horizontal = 12.dp)) {
                         SearchFeaturedUserCard(
@@ -691,7 +689,7 @@ fun LazyListScope.searchResultsItems(
                                             if (realIdx >= 0) {
                                                 state.featuredUsers[realIdx] = state.featuredUsers[realIdx].copy(
                                                     user = target.copy(following = nowFollowing),
-                                                )
+                                               )
                                             }
                                             App.toast(if (nowFollowing) "已关注" else "已取消关注")
                                         }
@@ -700,7 +698,7 @@ fun LazyListScope.searchResultsItems(
                             },
                             onOpenLink = { url -> linkHandler(url) },
                             modifier = Modifier.testTag("search_featured_user_$idx"),
-                        )
+                       )
                     }
                 }
             }
@@ -714,7 +712,7 @@ fun LazyListScope.searchResultsItems(
                 nav = nav,
                 scope = scope,
                 onRetry = { scope.launch { state.load(SearchTab.Weibo, reset = true, force = true) } },
-            )
+           )
         }
 
         SearchTab.Pictures -> searchStatusTabItems(
@@ -727,7 +725,7 @@ fun LazyListScope.searchResultsItems(
             nav = nav,
             scope = scope,
             onRetry = { scope.launch { state.load(SearchTab.Pictures, reset = true, force = true) } },
-        )
+       )
 
         SearchTab.Videos -> searchStatusTabItems(
             items = state.videos.items,
@@ -739,7 +737,7 @@ fun LazyListScope.searchResultsItems(
             nav = nav,
             scope = scope,
             onRetry = { scope.launch { state.load(SearchTab.Videos, reset = true, force = true) } },
-        )
+       )
 
         SearchTab.Following -> searchStatusTabItems(
             items = state.following.items,
@@ -751,7 +749,7 @@ fun LazyListScope.searchResultsItems(
             nav = nav,
             scope = scope,
             onRetry = { scope.launch { state.load(SearchTab.Following, reset = true, force = true) } },
-        )
+       )
 
         SearchTab.Users -> {
             if (state.users.items.isEmpty()) {
@@ -762,7 +760,7 @@ fun LazyListScope.searchResultsItems(
                                 loading = false,
                                 error = state.error,
                                 emptyText = "没有找到相关用户",
-                            ) { scope.launch { state.load(SearchTab.Users, reset = true, force = true) } }
+                           ) { scope.launch { state.load(SearchTab.Users, reset = true, force = true) } }
                         }
                     }
                 }
@@ -773,7 +771,7 @@ fun LazyListScope.searchResultsItems(
                             user = user,
                             modifier = Modifier.testTag("search_user_$index"),
                             onClick = { nav.push(Route.Profile(user.id)) },
-                        )
+                       )
                     }
                 }
             }
@@ -791,7 +789,7 @@ fun LazyListScope.searchResultsItems(
             onClick = { topic ->
                 openTopicDestination(nav = nav, topic = topic, onSearchKeyword = onSelectKeyword)
             },
-        )
+       )
 
         SearchTab.SuperTopics -> searchTopicTabItems(
             items = state.superTopics.items,
@@ -805,7 +803,7 @@ fun LazyListScope.searchResultsItems(
             onClick = { topic ->
                 openTopicDestination(nav = nav, topic = topic, onSearchKeyword = onSelectKeyword)
             },
-        )
+       )
 
         SearchTab.Places -> searchTopicTabItems(
             items = state.places.items,
@@ -824,7 +822,7 @@ fun LazyListScope.searchResultsItems(
                     onSelectKeyword(place.title)
                 }
             },
-        )
+       )
     }
 
     item(key = "search_loading_more_or_end") {
@@ -839,7 +837,7 @@ fun LazyListScope.searchResultsItems(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = horizontalPadding, vertical = 16.dp),
-            )
+           )
         }
     }
 }
@@ -864,24 +862,22 @@ private fun LazyListScope.searchStatusTabItems(
                         error = error,
                         emptyText = emptyText,
                         onRetry = onRetry,
-                    )
+                   )
                 }
             }
         }
         return
     }
     itemsIndexed(items, key = { _, s -> "${tabKey}_${s.id}" }) { idx, status ->
-        val origin = rememberExpandOrigin()
         Box(Modifier) {
             StatusCard(
                 status = status,
                 modifier = Modifier
-                    .expandOrigin(origin)
                     .then(if (tabKey == "weibo") Modifier.testTag("search_card_$idx") else Modifier.testTag("search_${tabKey}_$idx")),
-                onOpen = { nav.push(Route.Detail(status.id, status.mid), origin) },
+                onOpen = { nav.push(Route.Detail(status.id, status.mid)) },
                 onDeleted = { items.removeAll { it.id == status.id } },
-                onOpenQuoted = { quoted, quotedOrigin ->
-                    nav.push(Route.Detail(quoted.id, quoted.mid), quotedOrigin)
+                onOpenQuoted = { quoted ->
+                    nav.push(Route.Detail(quoted.id, quoted.mid))
                 },
                 onUser = { nav.push(Route.Profile(it.id)) },
                 onImage = { pics, i -> nav.push(Route.Images(pics, i)) },
@@ -897,7 +893,7 @@ private fun LazyListScope.searchStatusTabItems(
                 },
                 onRepost = { App.requestRepost(status) },
                 onComment = { App.requestComment(status) },
-            )
+           )
         }
     }
 }
@@ -922,7 +918,7 @@ private fun LazyListScope.searchTopicTabItems(
                         error = error,
                         emptyText = emptyText,
                         onRetry = onRetry,
-                    )
+                   )
                 }
             }
         }
@@ -935,7 +931,7 @@ private fun LazyListScope.searchTopicTabItems(
                 hashWrap = hashWrap,
                 modifier = Modifier.testTag("search_${tabKey}_$index"),
                 onClick = { onClick(topic) },
-            )
+           )
         }
     }
 }

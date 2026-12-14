@@ -54,9 +54,7 @@ import com.mibo.app.ui.pinnedHeight
 import com.mibo.app.ui.rememberListScrollFraction
 import com.mibo.app.ui.glassBarContentTop
 import com.mibo.app.ui.pageContainerColor
-import com.mibo.app.ui.rememberExpandOrigin
 import com.mibo.app.ui.Route
-import com.mibo.app.ui.expandOrigin
 import com.mibo.app.ui.components.BackIconButton
 import com.mibo.app.ui.components.EmptyState
 import com.mibo.app.ui.components.ErrorState
@@ -116,7 +114,7 @@ fun NearbyScreen(nav: NavState) {
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { result ->
+   ) { result ->
         if (result.values.any { it }) {
             needPermission = false
             permissionTick++
@@ -145,8 +143,8 @@ fun NearbyScreen(nav: NavState) {
                 arrayOf(
                     Manifest.permission.ACCESS_FINE_LOCATION,
                     Manifest.permission.ACCESS_COARSE_LOCATION,
-                )
-            )
+               )
+           )
             return
         }
         scope.launch {
@@ -174,7 +172,7 @@ fun NearbyScreen(nav: NavState) {
                 .fillMaxSize()
                 .layerBackdropIf(blurEffectsEnabled(), backdrop)
                 .background(pageContainerColor())
-        ) {
+       ) {
             CompositionLocalProvider(LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null) {
                 LazyColumn(
                 state = listState,
@@ -185,9 +183,9 @@ fun NearbyScreen(nav: NavState) {
                     top = glassBarContentTop(topBarHeight, 8.dp),
                     end = 0.dp,
                     bottom = 8.dp + navBottomPadding(),
-                ),
+               ),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
-            ) {
+           ) {
                 val feed = store
                 if (feed == null) {
                     item {
@@ -210,13 +208,12 @@ fun NearbyScreen(nav: NavState) {
                         }
                     }
                     itemsIndexed(feed.items, key = { _, s -> s.id }) { index, status ->
-                        val origin = rememberExpandOrigin()
                         StatusCard(
                             status = status,
-                            modifier = Modifier.expandOrigin(origin),
-                            onOpen = { nav.push(Route.Detail(status.id, status.mid), origin) },
-                            onOpenQuoted = { quoted, quotedOrigin ->
-                                nav.push(Route.Detail(quoted.id, quoted.mid), quotedOrigin)
+                            modifier = Modifier,
+                            onOpen = { nav.push(Route.Detail(status.id, status.mid)) },
+                            onOpenQuoted = { quoted ->
+                                nav.push(Route.Detail(quoted.id, quoted.mid))
                             },
                             onUser = { nav.push(Route.Profile(it.id)) },
                             onImage = { pics, i -> nav.push(Route.Images(pics, i)) },
@@ -224,7 +221,7 @@ fun NearbyScreen(nav: NavState) {
                             onLike = { anchor -> scope.launch { feed.like(index, anchor) } },
                             onRepost = { App.requestRepost(status) },
                             onComment = { App.requestComment(status) },
-                        )
+                       )
                     }
                     if (feed.items.isNotEmpty()) {
                         item { if (feed.loading) LoadingState() }
@@ -236,13 +233,13 @@ fun NearbyScreen(nav: NavState) {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null,
-        ) {
+       ) {
             PinnedBarDensity {
                 AppBarSurface(
                     modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
                     containerColor = pageContainerColor(),
                     scrollFraction = rememberListScrollFraction(listState),
-                ) {
+               ) {
                     SmallTopAppBar(
                         title = "附近",
                         color = Color.Transparent,
@@ -251,28 +248,28 @@ fun NearbyScreen(nav: NavState) {
                         IconButton(
                             onClick = { locate() },
                             modifier = Modifier.testTag("nearby_relocate"),
-                        ) {
+                       ) {
                             Icon(MiuixIcons.Location, "重新定位", Modifier.size(24.dp))
                         }
                         Box {
                             IconButton(
                                 onClick = { showPlaceMenu = true },
                                 modifier = Modifier.testTag("nearby_more"),
-                            ) {
+                           ) {
                                 Icon(MiuixIcons.More, "位置设置", Modifier.size(22.dp))
                             }
                             OverlayListPopup(
                                 show = showPlaceMenu,
                                 popupPositionProvider = ListPopupDefaults.DropdownPositionProvider,
                                 onDismissRequest = { showPlaceMenu = false },
-                            ) {
+                           ) {
                                 val dismiss = LocalDismissState.current
                                 ListPopupColumn {
                                     DropdownImpl(
                                         item = DropdownItem(
                                             text = "位置",
                                             summary = subtitleText(customPlace, placeName),
-                                        ),
+                                       ),
                                         optionSize = 1,
                                         isSelected = false,
                                         index = 0,
@@ -284,12 +281,12 @@ fun NearbyScreen(nav: NavState) {
                                                 showPlaceDialog = true
                                             }
                                         },
-                                    )
+                                   )
                                 }
                             }
                         }
                     },
-                    )
+                   )
                 }
             }
         }
@@ -310,7 +307,7 @@ fun NearbyScreen(nav: NavState) {
                 showPlaceDialog = false
                 showCityPicker = true
             },
-        )
+       )
     }
 
     if (showCityPicker) {
@@ -324,7 +321,7 @@ fun NearbyScreen(nav: NavState) {
                 showCityPicker = false
                 coords = place.lat to place.lon
             },
-        )
+       )
     }
 }
 
@@ -366,20 +363,20 @@ private fun NearbyPlaceDialog(
                 }
             }
         },
-    ) {
+   ) {
         Column {
             Box(
                 Modifier
                     .fillMaxWidth(),
                 propagateMinConstraints = true,
-            ) {
+           ) {
                 ListPopupColumn {
                     Box(Modifier.testTag("nearby_place_device")) {
                         DropdownImpl(
                             item = DropdownItem(
                                 text = "使用当前定位",
                                 summary = "按手机定位看所在城市",
-                            ),
+                           ),
                             optionSize = 2,
                             isSelected = !custom,
                             index = 0,
@@ -387,14 +384,14 @@ private fun NearbyPlaceDialog(
                                 result = 0
                                 show = false
                             },
-                        )
+                       )
                     }
                     Box(Modifier.testTag("nearby_place_custom")) {
                         DropdownImpl(
                             item = DropdownItem(
                                 text = "自定义位置",
                                 summary = if (custom && placeName.isNotBlank()) placeName else "选一座城市",
-                            ),
+                           ),
                             optionSize = 2,
                             isSelected = custom,
                             index = 1,
@@ -402,14 +399,14 @@ private fun NearbyPlaceDialog(
                                 result = 1
                                 show = false
                             },
-                        )
+                       )
                     }
                 }
             }
             DialogButtonBar(
                 negative = DialogButtonBarAction(text = "取消", onClick = { show = false }),
                 positive = null,
-            )
+           )
         }
     }
 }
@@ -451,7 +448,7 @@ internal fun NearbyCityPickerDialog(
                 if (place != null) onPick(place) else onDismiss()
             }
         },
-    ) {
+   ) {
         Column {
             TextField(
                 value = query,
@@ -463,7 +460,7 @@ internal fun NearbyCityPickerDialog(
                 label = "城市名",
                 maxLines = 1,
                 minLines = 1,
-            )
+           )
             val list = places
             val filtered = list?.filter { query.isBlank() || it.name.contains(query.trim()) }.orEmpty()
             Box(
@@ -471,7 +468,7 @@ internal fun NearbyCityPickerDialog(
                     .fillMaxWidth()
                     .heightIn(max = 360.dp)
                     .padding(top = 8.dp),
-            ) {
+           ) {
                 when {
                     list == null && loadError != null -> ErrorState(loadError!!) {
                         places = null
@@ -488,7 +485,7 @@ internal fun NearbyCityPickerDialog(
                                     picked = place
                                     show = false
                                 },
-                            )
+                           )
                         }
                     }
                 }
@@ -496,7 +493,7 @@ internal fun NearbyCityPickerDialog(
             DialogButtonBar(
                 negative = DialogButtonBarAction(text = "取消", onClick = { show = false }),
                 positive = null,
-            )
+           )
         }
     }
 }
@@ -512,7 +509,7 @@ private fun CityRow(place: NearbyPlace, selected: Boolean, onClick: () -> Unit) 
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
-    ) {
+   ) {
         Text(
             place.name,
             fontSize = 15.sp,
@@ -520,7 +517,7 @@ private fun CityRow(place: NearbyPlace, selected: Boolean, onClick: () -> Unit) 
             overflow = TextOverflow.Ellipsis,
             color = if (selected) scheme.primary else scheme.onSurface,
             modifier = Modifier.weight(1f),
-        )
+       )
         if (selected) {
             Text("当前", fontSize = 12.sp, color = scheme.primary)
         }

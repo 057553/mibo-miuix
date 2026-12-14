@@ -40,11 +40,9 @@ import com.mibo.app.ui.NavState
 import com.mibo.app.ui.PinnedBarDensity
 import com.mibo.app.ui.Route
 import com.mibo.app.ui.blurEffectsEnabled
-import com.mibo.app.ui.expandOrigin
 import com.mibo.app.ui.layerBackdropIf
 import com.mibo.app.ui.pageContainerColor
 import com.mibo.app.ui.pinnedHeight
-import com.mibo.app.ui.rememberExpandOrigin
 import com.mibo.app.ui.rememberListScrollFraction
 import com.mibo.app.ui.components.BackIconButton
 import com.mibo.app.ui.components.EmptyState
@@ -155,7 +153,7 @@ fun ProfileSearchScreen(nav: NavState, uid: String) {
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
-                ) {
+               ) {
                     InputField(
                         query = query,
                         onQueryChange = { query = it },
@@ -167,7 +165,7 @@ fun ProfileSearchScreen(nav: NavState, uid: String) {
                             .focusRequester(focusRequester)
                             .testTag("profile_search_input"),
                         label = "搜索 TA 的微博",
-                    )
+                   )
                 }
                 LazyColumn(
                     state = listState,
@@ -177,7 +175,7 @@ fun ProfileSearchScreen(nav: NavState, uid: String) {
                         .scrollEndHaptic()
                         .testTag("profile_search_list"),
                     contentPadding = PaddingValues(bottom = navBottomPadding() + 16.dp),
-                ) {
+               ) {
                     if (limited && items.isNotEmpty()) {
                         item(key = "profile_search_limited") {
                             Text(
@@ -186,7 +184,7 @@ fun ProfileSearchScreen(nav: NavState, uid: String) {
                                 fontSize = 12.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceSecondary,
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                            )
+                           )
                         }
                     } else if (total > 0 && items.isNotEmpty()) {
                         item(key = "profile_search_total") {
@@ -195,7 +193,7 @@ fun ProfileSearchScreen(nav: NavState, uid: String) {
                                 fontSize = 12.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceSecondary,
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                            )
+                           )
                         }
                     }
                     if (items.isEmpty()) {
@@ -212,14 +210,13 @@ fun ProfileSearchScreen(nav: NavState, uid: String) {
                         }
                     }
                     itemsIndexed(items, key = { _, s -> s.id }) { _, status ->
-                        val origin = rememberExpandOrigin()
                         StatusCard(
                             status = status,
-                            modifier = Modifier.expandOrigin(origin),
-                            onOpen = { nav.push(Route.Detail(status.id, status.mid), origin) },
+                            modifier = Modifier,
+                            onOpen = { nav.push(Route.Detail(status.id, status.mid)) },
                             onDeleted = { items.removeAll { it.id == status.id } },
-                            onOpenQuoted = { quoted, quotedOrigin ->
-                                nav.push(Route.Detail(quoted.id, quoted.mid), quotedOrigin)
+                            onOpenQuoted = { quoted ->
+                                nav.push(Route.Detail(quoted.id, quoted.mid))
                             },
                             onUser = { nav.push(Route.Profile(it.id)) },
                             onImage = { pics, i -> nav.push(Route.Images(pics, i)) },
@@ -232,8 +229,8 @@ fun ProfileSearchScreen(nav: NavState, uid: String) {
                                 }
                             },
                             onRepost = { App.requestRepost(status) },
-                            onComment = { nav.push(Route.Detail(status.id, status.mid), origin) },
-                        )
+                            onComment = { nav.push(Route.Detail(status.id, status.mid)) },
+                       )
                     }
                     if (items.isNotEmpty()) {
                         item(key = "profile_search_footer") {
@@ -243,13 +240,13 @@ fun ProfileSearchScreen(nav: NavState, uid: String) {
                                     text = "加载失败，点此重试",
                                     onClick = { scope.launch { load(false) } },
                                     modifier = Modifier.fillMaxWidth(),
-                                )
+                               )
                                 end -> Text(
                                     "没有更多了",
                                     fontSize = 12.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceSecondary,
                                     modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                )
+                               )
                             }
                         }
                     }
@@ -259,18 +256,18 @@ fun ProfileSearchScreen(nav: NavState, uid: String) {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null,
-        ) {
+       ) {
             PinnedBarDensity {
                 AppBarSurface(
                     modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
                     containerColor = pageContainerColor(),
                     scrollFraction = rememberListScrollFraction(listState),
-                ) {
+               ) {
                     SmallTopAppBar(
                         title = "主页搜索",
                         color = Color.Transparent,
                         navigationIcon = { BackIconButton { nav.pop() } },
-                    )
+                   )
                 }
             }
         }

@@ -28,7 +28,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,7 +54,6 @@ import com.mibo.app.ui.NavState
 import com.mibo.app.ui.PinnedBarDensity
 import com.mibo.app.ui.Route
 import com.mibo.app.ui.TopBarBounds
-import com.mibo.app.ui.attachToRow
 import com.mibo.app.ui.blurEffectsEnabled
 import com.mibo.app.ui.components.BackIconButton
 import com.mibo.app.ui.components.EmptyState
@@ -64,13 +62,11 @@ import com.mibo.app.ui.components.FullPageRefreshTexts
 import com.mibo.app.ui.components.LoadingState
 import com.mibo.app.ui.components.StatusCard
 import com.mibo.app.ui.components.navBottomPadding
-import com.mibo.app.ui.expandOrigin
 import com.mibo.app.ui.glassBarContentTop
 import com.mibo.app.ui.layerBackdropIf
 import com.mibo.app.ui.listScrollAlpha
 import com.mibo.app.ui.pageContainerColor
 import com.mibo.app.ui.pinnedHeight
-import com.mibo.app.ui.rememberExpandOrigin
 import com.mibo.app.ui.reportTopBarBottom
 import com.mibo.app.ui.LocalBackdrop
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -118,7 +114,7 @@ fun FavoritesScreen(nav: NavState) {
             store = localStore,
             emptyText = "还没有收藏的微博",
             testTag = "favorites_page",
-        )
+       )
         return
     }
 
@@ -146,7 +142,7 @@ fun FavoritesScreen(nav: NavState) {
         targetValue = if (filterOpen) filterRowHeight else 0.dp,
         animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
         label = "favoritesFilterInset",
-    )
+   )
 
     BackHandler(enabled = filterOpen) {
         filterOpen = false
@@ -160,13 +156,13 @@ fun FavoritesScreen(nav: NavState) {
                     .fillMaxSize()
                     .layerBackdropIf(blur, backdrop)
                     .background(pageContainerColor()),
-            ) {
+           ) {
                 CompositionLocalProvider(LocalBackdrop provides if (blur) backdrop else null) {
                     HorizontalPager(
                         state = pagerState,
                         beyondViewportPageCount = 1,
                         modifier = Modifier.fillMaxSize(),
-                    ) { page ->
+                   ) { page ->
                         val store = stores[page]
                         val listState = listStates[page]
                         StatusFeedList(
@@ -187,9 +183,9 @@ fun FavoritesScreen(nav: NavState) {
                                     sortOrder = sortOrder,
                                     hideExpired = hideExpired,
                                     query = query,
-                                )
+                               )
                             },
-                        )
+                       )
                     }
                 }
             }
@@ -197,7 +193,7 @@ fun FavoritesScreen(nav: NavState) {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blur) backdrop else null,
-        ) {
+       ) {
             PinnedBarDensity {
                 val barDensity = LocalDensity.current
                 val menuScheme = MiuixTheme.colorScheme
@@ -210,14 +206,14 @@ fun FavoritesScreen(nav: NavState) {
                             val activeIdx = pagerState.currentPage.coerceIn(0, listStates.lastIndex)
                             listScrollAlpha(listStates[activeIdx], barDensity)
                         },
-                    ) {
+                   ) {
                         // Miuix 的 SmallTopAppBar 没有 segmentButton 槽位，分段标签改为手动排进一行。
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(TopAppBarDefaults.SmallTopAppBarCenterHeight),
                             verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                       ) {
                             Box(Modifier.padding(start = TopAppBarDefaults.NavigationIconPadding)) {
                                 BackIconButton { nav.pop() }
                             }
@@ -228,13 +224,13 @@ fun FavoritesScreen(nav: NavState) {
                                     scope.launch { pagerState.animateScrollToPage(idx) }
                                 },
                                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                            )
+                           )
                             Box(Modifier.padding(end = TopAppBarDefaults.ActionIconPadding)) {
                                 Box {
                                     IconButton(
                                         onClick = { menuExpanded = true },
                                         modifier = Modifier.testTag("favorites_more"),
-                                    ) {
+                                   ) {
                                         Icon(MiuixIcons.More, "更多", Modifier.size(22.dp))
                                     }
                                     OverlayCascadingListPopup(
@@ -256,7 +252,7 @@ fun FavoritesScreen(nav: NavState) {
                                                                     contentDescription = null,
                                                                     modifier = Modifier.size(18.dp),
                                                                     tint = menuScheme.onSurfaceContainer,
-                                                                )
+                                                               )
                                                             }
                                                         },
                                                         children = listOf(
@@ -269,7 +265,7 @@ fun FavoritesScreen(nav: NavState) {
                                                                         scope.launch { listStates[selectedIdx].scrollToItem(0) }
                                                                     }
                                                                 },
-                                                            ),
+                                                           ),
                                                             DropdownItem(
                                                                 text = "最早优先",
                                                                 selected = sortOrder == FavoritesSortOrder.OldestFirst,
@@ -279,9 +275,9 @@ fun FavoritesScreen(nav: NavState) {
                                                                         scope.launch { listStates[selectedIdx].scrollToItem(0) }
                                                                     }
                                                                 },
-                                                            ),
-                                                        ),
-                                                    ),
+                                                           ),
+                                                       ),
+                                                   ),
                                                     DropdownItem(
                                                         text = "过滤失效的微博",
                                                         selected = hideExpired,
@@ -292,11 +288,11 @@ fun FavoritesScreen(nav: NavState) {
                                                                     contentDescription = null,
                                                                     modifier = Modifier.size(18.dp),
                                                                     tint = menuScheme.onSurfaceContainer,
-                                                                )
+                                                               )
                                                             }
                                                         },
                                                         onClick = { hideExpired = !hideExpired },
-                                                    ),
+                                                   ),
                                                     DropdownItem(
                                                         text = "搜索",
                                                         summary = query.trim().takeIf { it.isNotEmpty() },
@@ -308,20 +304,20 @@ fun FavoritesScreen(nav: NavState) {
                                                                     contentDescription = null,
                                                                     modifier = Modifier.size(18.dp),
                                                                     tint = menuScheme.onSurfaceContainer,
-                                                                )
+                                                               )
                                                             }
                                                         },
                                                         onClick = {
                                                             filterOpen = !filterOpen
                                                             if (!filterOpen) query = ""
                                                         },
-                                                    ),
-                                                ),
-                                            ),
-                                        ),
+                                                   ),
+                                               ),
+                                           ),
+                                       ),
                                         popupPositionProvider = ListPopupDefaults.DropdownPositionProvider,
                                         onDismissRequest = { menuExpanded = false },
-                                    )
+                                   )
                                 }
                             }
                         }
@@ -332,7 +328,7 @@ fun FavoritesScreen(nav: NavState) {
                                 .fillMaxWidth()
                                 .height(filterInset)
                                 .clipToBounds(),
-                        ) {
+                       ) {
                             Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
                                 Row(
                                     modifier = Modifier
@@ -343,9 +339,9 @@ fun FavoritesScreen(nav: NavState) {
                                             end = TopAppBarDefaults.ActionIconPadding,
                                             top = 6.dp,
                                             bottom = 6.dp,
-                                        ),
+                                       ),
                                     verticalAlignment = Alignment.CenterVertically,
-                                ) {
+                               ) {
                                     InputField(
                                         query = query,
                                         onQueryChange = { query = it },
@@ -354,7 +350,7 @@ fun FavoritesScreen(nav: NavState) {
                                         onExpandedChange = {},
                                         modifier = Modifier.weight(1f).testTag("favorites_filter_input"),
                                         label = "搜索收藏内容或作者",
-                                    )
+                                   )
                                     Spacer(Modifier.width(10.dp))
                                     Text(
                                         text = "取消",
@@ -367,7 +363,7 @@ fun FavoritesScreen(nav: NavState) {
                                             }
                                             .padding(horizontal = 4.dp, vertical = 6.dp)
                                             .testTag("favorites_filter_cancel"),
-                                    )
+                                   )
                                 }
                             }
                         }
@@ -393,7 +389,7 @@ fun MyLikesScreen(nav: NavState) {
         store = store,
         emptyText = "还没有赞过的微博",
         testTag = "my_likes_page",
-    )
+   )
 }
 
 @Composable
@@ -418,7 +414,7 @@ private fun SimpleStatusFeedScreen(
                     .fillMaxSize()
                     .layerBackdropIf(blur, backdrop)
                     .background(pageContainerColor()),
-            ) {
+           ) {
                 CompositionLocalProvider(LocalBackdrop provides if (blur) backdrop else null) {
                     StatusFeedList(
                         nav = nav,
@@ -426,25 +422,25 @@ private fun SimpleStatusFeedScreen(
                         listState = listState,
                         topInset = topBarHeight,
                         emptyText = emptyText,
-                    )
+                   )
                 }
             }
         }
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blur) backdrop else null,
-        ) {
+       ) {
             PinnedBarDensity {
                 AppBarSurface(
                     modifier = Modifier.align(Alignment.TopCenter).reportTopBarBottom(topBarBounds),
                     containerColor = pageContainerColor(),
                     scrollFraction = { listScrollAlpha(listState, density) },
-                ) {
+               ) {
                     SmallTopAppBar(
                         title = title,
                         color = Color.Transparent,
                         navigationIcon = { BackIconButton { nav.pop() } },
-                    )
+                   )
                 }
             }
         }
@@ -484,7 +480,7 @@ private fun StatusFeedList(
         pullToRefreshState = pullState,
         contentPadding = PaddingValues(top = topInset + extraTopInset),
         refreshTexts = FullPageRefreshTexts,
-    ) {
+   ) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical(),
@@ -493,9 +489,9 @@ private fun StatusFeedList(
                 top = glassBarContentTop(topInset, 4.dp) + extraTopInset,
                 end = 0.dp,
                 bottom = 16.dp + navBottomPadding(),
-            ),
+           ),
             verticalArrangement = Arrangement.spacedBy(0.dp),
-        ) {
+       ) {
             if (store.items.isEmpty()) {
                 item {
                     when {
@@ -510,17 +506,10 @@ private fun StatusFeedList(
                 item { EmptyState(filteredEmptyText ?: emptyText) }
             }
             itemsIndexed(shownItems, key = { _, s -> s.id }) { index, status ->
-                val origin = rememberExpandOrigin()
-                val topBar = LocalTopBarBounds.current
-                SideEffect {
-                    origin.listState = listState
-                    origin.rowKey = status.id
-                    origin.topBar = topBar
-                }
                 StatusCard(
                     status = status,
-                    modifier = Modifier.expandOrigin(origin),
-                    onOpen = { nav.push(Route.Detail(status.id, status.mid, store.readOnly), origin) },
+                    modifier = Modifier,
+                    onOpen = { nav.push(Route.Detail(status.id, status.mid, store.readOnly)) },
                     onUser = { nav.push(Route.Profile(it.id)) },
                     onImage = { pics, i -> nav.push(Route.Images(pics, i)) },
                     onVideo = { nav.push(Route.Video(it.url, it.title, it.isLive, it.altUrl, it.oid)) },
@@ -531,11 +520,10 @@ private fun StatusFeedList(
                     onRepost = { App.requestRepost(status) },
                     onComment = { App.requestComment(status) },
                     actionsEnabled = !store.readOnly,
-                    onOpenQuoted = { quoted, quotedOrigin ->
-                        quotedOrigin.attachToRow(listState, status.id, topBar)
-                        nav.push(Route.Detail(quoted.id, quoted.mid, store.readOnly), quotedOrigin)
+                    onOpenQuoted = { quoted ->
+                        nav.push(Route.Detail(quoted.id, quoted.mid, store.readOnly))
                     },
-                )
+               )
             }
             if (shownItems.isNotEmpty()) {
                 item {
@@ -547,7 +535,7 @@ private fun StatusFeedList(
                             color = MiuixTheme.colorScheme.onSurfaceSecondary,
                             fontSize = 12.sp,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                        )
+                       )
                     }
                 }
             }

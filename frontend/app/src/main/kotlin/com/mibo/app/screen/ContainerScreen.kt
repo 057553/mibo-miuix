@@ -26,12 +26,10 @@ import com.mibo.app.ui.NavState
 import com.mibo.app.ui.PinnedBarDensity
 import com.mibo.app.ui.Route
 import com.mibo.app.ui.blurEffectsEnabled
-import com.mibo.app.ui.expandOrigin
 import com.mibo.app.ui.layerBackdropIf
 import com.mibo.app.ui.listScrollAlpha
 import com.mibo.app.ui.pageContainerColor
 import com.mibo.app.ui.pinnedHeight
-import com.mibo.app.ui.rememberExpandOrigin
 import com.mibo.app.ui.components.BackIconButton
 import com.mibo.app.ui.components.EmptyState
 import com.mibo.app.ui.components.ErrorState
@@ -87,7 +85,7 @@ fun ContainerScreen(nav: NavState, cid: String, title: String) {
                 .fillMaxSize()
                 .layerBackdropIf(blur, backdrop)
                 .background(pageContainerColor()),
-        ) {
+       ) {
             CompositionLocalProvider(LocalBackdrop provides if (blur) backdrop else null) {
                 PullToRefresh(
                 isRefreshing = store.refreshing,
@@ -96,7 +94,7 @@ fun ContainerScreen(nav: NavState, cid: String, title: String) {
                 pullToRefreshState = pullState,
                 contentPadding = PaddingValues(top = topBarHeight),
                 refreshTexts = FullPageRefreshTexts,
-            ) {
+           ) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical(),
@@ -105,9 +103,9 @@ fun ContainerScreen(nav: NavState, cid: String, title: String) {
                         top = topBarHeight + 8.dp,
                         end = 0.dp,
                         bottom = 12.dp + navBottomPadding(),
-                    ),
+                   ),
                     verticalArrangement = Arrangement.spacedBy(0.dp),
-                ) {
+               ) {
                     if (store.items.isEmpty()) {
                         item {
                             when {
@@ -120,13 +118,12 @@ fun ContainerScreen(nav: NavState, cid: String, title: String) {
                         }
                     }
                     itemsIndexed(store.items, key = { _, s -> s.id }) { index, status ->
-                        val origin = rememberExpandOrigin()
                         StatusCard(
                             status = status,
-                            modifier = Modifier.expandOrigin(origin),
-                            onOpen = { nav.push(Route.Detail(status.id, status.mid), origin) },
-                            onOpenQuoted = { quoted, quotedOrigin ->
-                                nav.push(Route.Detail(quoted.id, quoted.mid), quotedOrigin)
+                            modifier = Modifier,
+                            onOpen = { nav.push(Route.Detail(status.id, status.mid)) },
+                            onOpenQuoted = { quoted ->
+                                nav.push(Route.Detail(quoted.id, quoted.mid))
                             },
                             onUser = { nav.push(Route.Profile(it.id)) },
                             onImage = { pics, i -> nav.push(Route.Images(pics, i)) },
@@ -134,7 +131,7 @@ fun ContainerScreen(nav: NavState, cid: String, title: String) {
                             onLike = { anchor -> scope.launch { store.like(index, anchor) } },
                             onRepost = { App.requestRepost(status) },
                             onComment = { App.requestComment(status) },
-                        )
+                       )
                     }
                     if (store.items.isNotEmpty()) {
                         item {
@@ -148,18 +145,18 @@ fun ContainerScreen(nav: NavState, cid: String, title: String) {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blur) backdrop else null,
-        ) {
+       ) {
             PinnedBarDensity {
                 AppBarSurface(
                     modifier = Modifier.align(Alignment.TopCenter),
                     containerColor = pageContainerColor(),
                     scrollFraction = { listScrollAlpha(listState, density) },
-                ) {
+               ) {
                     SmallTopAppBar(
                         title = title,
                         color = Color.Transparent,
                         navigationIcon = { BackIconButton { nav.pop() } },
-                    )
+                   )
                 }
             }
         }

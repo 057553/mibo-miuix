@@ -66,8 +66,6 @@ import com.mibo.app.data.Account
 import com.mibo.app.data.HistoryItem
 import com.mibo.app.ui.AppBarSurface
 import com.mibo.app.ui.NavState
-import com.mibo.app.ui.expandOrigin
-import com.mibo.app.ui.rememberExpandOrigin
 import com.mibo.app.ui.blurEffectsEnabled
 import com.mibo.app.ui.layerBackdropIf
 import com.mibo.app.ui.rememberListScrollFraction
@@ -125,17 +123,17 @@ fun DraftsScreen(nav: NavState) {
                     color = pageContainerColor(),
                     title = "草稿",
                     navigationIcon = { BackIconButton { nav.pop() } },
-                )
+               )
             }
         },
-    ) { padding ->
+   ) { padding ->
         val listState = rememberLazyListState()
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().scrollEndHaptic().padding(padding),
             contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 12.dp + navBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+       ) {
             if (drafts.isEmpty()) {
                 item { EmptyState("没有草稿") }
             }
@@ -149,7 +147,7 @@ fun DraftsScreen(nav: NavState) {
                         drafts = App.store.drafts()
                         nav.push(Route.Publish(draft.text))
                     },
-                ) {
+               ) {
                     Text(draft.text, fontSize = 14.sp, maxLines = 4)
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -158,13 +156,13 @@ fun DraftsScreen(nav: NavState) {
                             fontSize = 11.sp,
                             color = MiuixTheme.colorScheme.onSurfaceSecondary,
                             modifier = Modifier.weight(1f),
-                        )
+                       )
                         IconButton(
                             onClick = {
                                 App.store.removeDraft(draft.time)
                                 drafts = App.store.drafts()
                             },
-                        ) {
+                       ) {
                             Icon(MiuixIcons.Delete, "删除", Modifier.size(20.dp))
                         }
                     }
@@ -193,7 +191,7 @@ fun HistoryScreen(nav: NavState) {
         targetValue = if (filterOpen) filterRowHeight else 0.dp,
         animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
         label = "historyFilterInset",
-    )
+   )
     val shown = remember(history, query) {
         val key = query.trim()
         if (key.isEmpty()) history else history.filter { it.matches(key) }
@@ -214,9 +212,9 @@ fun HistoryScreen(nav: NavState) {
                     top = topBarHeight + filterInset + 8.dp,
                     end = 12.dp,
                     bottom = 12.dp + navBottomPadding(),
-                ),
+               ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+           ) {
                 when {
                     history.isEmpty() -> item { EmptyState("还没有浏览记录") }
                     shown.isEmpty() -> item { EmptyState("没有匹配的记录") }
@@ -226,40 +224,35 @@ fun HistoryScreen(nav: NavState) {
                             fontSize = 12.sp,
                             color = MiuixTheme.colorScheme.onSurfaceSecondary,
                             modifier = Modifier.padding(horizontal = 4.dp),
-                        )
+                       )
                     }
                 }
                 itemsIndexed(shown, key = { _, item -> item.id }) { index, item: HistoryItem ->
-                    // Same anchor as every other list: the detail reveal grows out of the
-                    // tapped row and shrinks back into it. The row's own corner radius, so
-                    // the window starts with the row's silhouette.
-                    val origin = rememberExpandOrigin(CardDefaults.CornerRadius)
                     HistoryRowBody(
                         item = item,
                         modifier = Modifier
                             .animateItem(fadeInSpec = null, placementSpec = HistoryPlacementSpec, fadeOutSpec = null)
-                            .expandOrigin(origin)
                             .clip(RoundedCornerShape(CardDefaults.CornerRadius))
                             .background(CardDefaults.defaultColors().color)
                             .combinedClickable(
-                                onClick = { nav.push(Route.Detail(item.id, item.mid), origin) },
+                                onClick = { nav.push(Route.Detail(item.id, item.mid)) },
                                 onLongClick = { pendingDelete = item },
-                            )
+                           )
                             .testTag("history_row_$index"),
-                    )
+                   )
                 }
             }
         }
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null,
-        ) {
+       ) {
             PinnedBarDensity {
             AppBarSurface(
                 modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
                 containerColor = pageColor,
                 scrollFraction = rememberListScrollFraction(listState),
-            ) {
+           ) {
             Column(Modifier.fillMaxWidth()) {
                 SmallTopAppBar(
                     title = "历史",
@@ -273,13 +266,13 @@ fun HistoryScreen(nav: NavState) {
                                     if (!filterOpen) query = ""
                                 },
                                 modifier = Modifier.testTag("history_filter"),
-                            ) {
+                           ) {
                                 Icon(MiuixIcons.Search, "搜索", Modifier.size(24.dp))
                             }
                             TopBarTextButton("清空", onClick = { confirm = true })
                         }
                     },
-                )
+               )
                 // 搜索框从返回键的左沿铺到「清空」的右沿，也就是顶栏两端的 16dp 内边距之间。
                 // 外层高度跟着动画走，内层用 unbounded 量到自然高度，列表顶部留白也读同一个值，
                 // 这样下拉和列表让位是同一条曲线。
@@ -291,7 +284,7 @@ fun HistoryScreen(nav: NavState) {
                             .fillMaxWidth()
                             .height(filterInset)
                             .clipToBounds(),
-                    ) {
+                   ) {
                         Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
                             Box(
                                 Modifier
@@ -302,8 +295,8 @@ fun HistoryScreen(nav: NavState) {
                                         end = TopAppBarDefaults.ActionIconPadding,
                                         top = 6.dp,
                                         bottom = 6.dp,
-                                    ),
-                            ) {
+                                   ),
+                           ) {
                                 InputField(
                                     query = query,
                                     onQueryChange = { query = it },
@@ -312,7 +305,7 @@ fun HistoryScreen(nav: NavState) {
                                     onExpandedChange = {},
                                     modifier = Modifier.fillMaxWidth().testTag("history_filter_input"),
                                     label = "搜索历史",
-                                )
+                               )
                             }
                         }
                     }
@@ -337,7 +330,7 @@ fun HistoryScreen(nav: NavState) {
                 query = ""
                 confirm = false
             },
-        )
+       )
     }
 
     pendingDelete?.let { target ->
@@ -351,7 +344,7 @@ fun HistoryScreen(nav: NavState) {
                 history = history.filterNot { it.id == target.id }
                 pendingDelete = null
             },
-        )
+       )
     }
 }
 
@@ -370,7 +363,7 @@ private fun HistoryRowBody(item: HistoryItem, modifier: Modifier = Modifier) {
                 lineHeight = 19.sp,
                 maxLines = 2,
                 selectable = false,
-            )
+           )
         } else {
             // 旧记录没存 HTML，只能按当初裁剪下来的纯文本兜底。
             Text(
@@ -378,14 +371,14 @@ private fun HistoryRowBody(item: HistoryItem, modifier: Modifier = Modifier) {
                 fontSize = 14.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-            )
+           )
         }
         Spacer(Modifier.height(4.dp))
         Text(
             "${item.user}  ${formatStamp(item.time)}",
             fontSize = 11.sp,
             color = MiuixTheme.colorScheme.onSurfaceSecondary,
-        )
+       )
     }
 }
 
@@ -437,7 +430,7 @@ fun AccountsScreen(nav: NavState) {
                                             App.toast(
                                                 err?.let { "刷新失败：$it" }
                                                     ?: "已刷新",
-                                            )
+                                           )
                                         } finally {
                                             renewing = false
                                         }
@@ -449,26 +442,26 @@ fun AccountsScreen(nav: NavState) {
                             },
                             enabled = !renewing,
                             modifier = Modifier.testTag("accounts_renew"),
-                        ) {
+                       ) {
                             Icon(MiuixIcons.Refresh, "刷新账号状态", Modifier.size(24.dp))
                         }
                         IconButton(
                             onClick = { nav.push(Route.SmsLogin(addAccount = true)) },
-                        ) {
+                       ) {
                             Icon(MiuixIcons.Add, "添加账号", Modifier.size(24.dp))
                         }
                     },
-                )
+               )
             }
         },
-    ) { padding ->
+   ) { padding ->
         val listState = rememberLazyListState()
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().scrollEndHaptic().padding(padding),
             contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 12.dp + navBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+       ) {
             if (accounts.isEmpty()) {
                 item { EmptyState("还没有保存的账号") }
             } else {
@@ -478,7 +471,7 @@ fun AccountsScreen(nav: NavState) {
                         fontSize = 12.sp,
                         color = MiuixTheme.colorScheme.onSurfaceSecondary,
                         modifier = Modifier.padding(horizontal = 4.dp),
-                    )
+                   )
                 }
             }
             itemsIndexed(accounts, key = { _, account -> account.uid }) { index, account ->
@@ -499,7 +492,7 @@ fun AccountsScreen(nav: NavState) {
                                 pos.y,
                                 pos.x + coordinates.size.width.toFloat(),
                                 pos.y + coordinates.size.height.toFloat(),
-                            )
+                           )
                         }
                         .combinedClickable(
                             onClick = {
@@ -518,19 +511,19 @@ fun AccountsScreen(nav: NavState) {
                                             onClick = {
                                                 nav.push(Route.SmsLogin(addAccount = true, relogin = name))
                                             },
-                                        ),
+                                       ),
                                         App.GlassMenuItem(
                                             text = "删除",
                                             danger = true,
                                             onClick = { pendingDelete = account },
-                                        ),
-                                    ),
-                                )
+                                       ),
+                                   ),
+                               )
                             },
-                        )
+                       )
                         .padding(horizontal = 14.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                ) {
+               ) {
                     Avatar(account.avatar, 40.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
@@ -539,7 +532,7 @@ fun AccountsScreen(nav: NavState) {
                                 name,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium,
-                            )
+                           )
                             if (current) {
                                 Spacer(Modifier.width(8.dp))
                                 Text(
@@ -549,14 +542,14 @@ fun AccountsScreen(nav: NavState) {
                                     modifier = Modifier
                                         .background(MiuixTheme.colorScheme.primary, CircleShape)
                                         .padding(horizontal = 7.dp, vertical = 2.dp),
-                                )
+                               )
                             }
                         }
                         Text(
                             "UID ${account.uid}",
                             fontSize = 11.sp,
                             color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                        )
+                       )
                     }
                 }
                 }
@@ -574,7 +567,7 @@ fun AccountsScreen(nav: NavState) {
                 accounts = App.store.accounts()
                 pendingDelete = null
             },
-        )
+       )
     }
 }
 
@@ -628,7 +621,7 @@ private fun NotificationSwipeBox(
             .background(containerColor)
             .defaultMinSize(minHeight = minHeight)
             .onSizeChanged { boxWidthPx = it.width.toFloat() },
-    ) {
+   ) {
         Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
             if (onSettings != null) {
                 Box(
@@ -641,20 +634,20 @@ private fun NotificationSwipeBox(
                             scope.launch { state.close() }
                         },
                     contentAlignment = Alignment.Center,
-                ) {
+               ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
                             settingsIcon ?: MiuixIcons.Refresh,
                             settingsDescription,
                             Modifier.size(20.dp),
                             tint = scheme.onSecondaryVariant,
-                        )
+                       )
                         if (!settingsDescription.isNullOrBlank()) {
                             Text(
                                 settingsDescription,
                                 fontSize = 11.sp,
                                 color = scheme.onSecondaryVariant,
-                            )
+                           )
                         }
                     }
                 }
@@ -669,19 +662,19 @@ private fun NotificationSwipeBox(
                         scope.launch { state.close() }
                     },
                 contentAlignment = Alignment.Center,
-            ) {
+           ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
                         dismissIcon ?: MiuixIcons.Delete,
                         dismissDescription,
                         Modifier.size(20.dp),
                         tint = scheme.onError,
-                    )
+                   )
                     Text(
                         "删除",
                         fontSize = 11.sp,
                         color = scheme.onError,
-                    )
+                   )
                 }
             }
         }
@@ -695,7 +688,7 @@ private fun NotificationSwipeBox(
                         scope.launch {
                             state.offset.snapTo(
                                 (state.offset.value + delta).coerceIn(-boxWidthPx.coerceAtLeast(revealPx), 0f),
-                            )
+                           )
                         }
                     },
                     onDragStopped = {
@@ -709,13 +702,13 @@ private fun NotificationSwipeBox(
                                 off <= -revealPx / 2f -> state.offset.animateTo(
                                     -revealPx,
                                     tween(durationMillis = 220, easing = FastOutSlowInEasing),
-                                )
+                               )
                                 else -> state.close()
                             }
                         }
                     },
-                ),
-        ) {
+               ),
+       ) {
             content()
         }
     }
