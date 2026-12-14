@@ -364,6 +364,17 @@ class Repo(private val context: Context, private val store: Store) {
     var deletedVersion by mutableIntStateOf(0)
         private set
 
+    // 本机刚改过可见范围的微博（id 与 mid 两键同值）：列表与详情里的卡片副本
+    // 还是改之前的 visible，靠这份覆盖即时显示新范围，等下次刷新拿到服务端
+    // 新本体后自然一致。只存本进程，不落盘。
+    val visibilityOverrides = mutableStateMapOf<String, StatusVisibility>()
+
+    var visibilityVersion by mutableIntStateOf(0)
+        private set
+
+    fun visibilityOverride(id: String, mid: String = ""): StatusVisibility? =
+        visibilityOverrides[id] ?: mid.takeIf { it.isNotBlank() }?.let { visibilityOverrides[it] }
+
     data class StatusLikeEvent(
         val id: String,
         val liked: Boolean,
@@ -813,6 +824,9 @@ class Repo(private val context: Context, private val store: Store) {
             App.settings.clearLegacyFeedScrolls()
         }
         App.onAccountSwitched()
+        // 超话统一状态是账号作用域的：切号 / 登出 / 新登录都在这里清内存，
+        // 落盘的已签与置顶按 uid 分键保留，切回来再装载，不串号。
+        App.superTopicStore.reset()
         cachedFollowGroups = emptyList()
         cachedFollowGroupsAt = 0L
         cachedCircleGroupId = null
@@ -2230,13 +2244,68 @@ class Repo(private val context: Context, private val store: Store) {
         }
     }
 
-    /**
-     * 我关注的超话：客户端 cardlist 容器 100803_-_followsuper（官方 App 同一数据源），
-     * cardlistInfo.since_id 是不透明游标，逐页取回直到为空（上限 6 页防失控）。
-     * 第一页原始响应记进实验日志，便于接口形状变化时对照。
-     */
+    // 我关注的超话：优先走桌面端 profile/topicContent（只读 data.list，
+    // fixedData 推荐整段忽略，去掉 m 容器列表混入推荐的问题）；桌面源
+    // 拿不到或为空时回退旧容器路。返回服务端顺序，置顶排序是列表页的
+    // 事（store.applyPins），这里不重排，批量签到顺序也不受置顶影响。
     suspend fun followedSuperTopics(): List<TopicItem> {
         if (!hasSession()) return emptyList()
+        val desktop = runCatching { followedSuperTopicsFromDesktop() }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull()
+        if (!desktop.isNullOrEmpty()) return desktop
+        return followedSuperTopicsFromContainer()
+    }
+
+    // 桌面已关注源：逐页取回（上限 6 页防失控），每条回写 store 关注状态。
+    // 客户端登录拼出的组合 cookie 未必过桌面鉴权，空结果不算数、交回退路；
+    // 真关注为零的账号会多打一次容器请求，容器也空时最终就是空列表。
+    private suspend fun followedSuperTopicsFromDesktop(): List<TopicItem> {
+        val uid = session?.uid.orEmpty()
+        if (uid.isBlank() || desktopCookieOrNull() == null) return emptyList()
+        val out = ArrayList<TopicItem>()
+        val seen = HashSet<String>()
+        var page = 1
+        repeat(6) {
+            val root = Api.getDesktop(
+                Api.url(
+                    "https://weibo.com/ajax/profile/topicContent",
+                    mapOf("tabid" to "231093_-_chaohua", "page" to page.toString()),
+                ),
+                desktopCookieOrNull(),
+                "https://weibo.com/u/page/follow/$uid/231093_-_chaohua",
+            )
+            if (page == 1) {
+                ProbeLog.appendText(
+                    "followed_super_topics_desktop",
+                    root.toString().take(3000),
+                )
+            }
+            if (root.optInt("ok", 1) == 0 ||
+                root.opt("code")?.toString() == "100003"
+            ) {
+                return out
+            }
+            val (items, next) = parseDesktopFollowedSuperTopics(root, page)
+            var added = 0
+            items.forEach { item ->
+                val id = item.containerId ?: return@forEach
+                if (seen.add(id)) {
+                    out += item
+                    added++
+                    App.superTopicStore.recordFollow(id, true)
+                }
+            }
+            if (next.isBlank() || added == 0) return out
+            page = next.removePrefix("w:").toIntOrNull() ?: return out
+        }
+        return out
+    }
+
+    // 旧容器路（回退）：客户端 cardlist 容器 100803_-_followsuper（官方
+    // App 同一数据源），cardlistInfo.since_id 是不透明游标，逐页取回直到
+    // 为空（上限 6 页防失控）。第一页原始响应记进实验日志对照形状。
+    private suspend fun followedSuperTopicsFromContainer(): List<TopicItem> {
         val out = ArrayList<TopicItem>()
         val seen = HashSet<String>()
         var cursor: String? = null
@@ -2252,7 +2321,10 @@ class Repo(private val context: Context, private val store: Store) {
             val (page, next) = parseFollowedSuperTopics(root)
             page.forEach { item ->
                 val id = item.containerId ?: return@forEach
-                if (seen.add(id)) out += item
+                if (seen.add(id)) {
+                    out += item
+                    App.superTopicStore.recordFollow(id, true)
+                }
             }
             if (next.isBlank() || next == cursor) return out
             cursor = next
@@ -2260,10 +2332,86 @@ class Repo(private val context: Context, private val store: Store) {
         return out
     }
 
-    /** 本机记录里这个超话今天是否已签到（签到接口本身无状态查询，靠本地日期记录）。 */
+    // 今日是否已签：先问统一 store（账号作用域、北京时间日期键），store
+    // 还不知道时回退旧的 Settings 本地日期记录（无 uid 分键的历史数据，
+    // 只读不回填，免得把上一个账号的记录写进新账号的 store）。
     fun superTopicCheckedInToday(containerId: String): Boolean {
-        val id = superTopicId(containerId) ?: return false
+        App.superTopicStore.checkedIn(containerId)?.let { return it }
+        val id = canonicalSuperTopicId(containerId) ?: return false
         return App.settings.isSuperTopicCheckedInToday(id)
+    }
+
+    // 签到成功 / 今日已签的统一回写：旧 Settings 记录保留兼容，store 是
+    // 跨页真相源（按 uid 加北京时间日期落盘）。
+    private fun recordSuperTopicCheckedIn(id: String) {
+        App.settings.markSuperTopicCheckin(id)
+        App.superTopicStore.recordCheckIn(id, true)
+    }
+
+    // 下拉刷新时调：清 store 里缓存的 false 签到状态，他端刚签到的超话
+    // 重新探活；true 不清。列表页接线时在刷新动作里调这一句。
+    fun clearUncheckedSuperTopicCache() {
+        App.superTopicStore.clearUncheckedCache()
+    }
+
+    // 桌面 extend 轻量探活（show_recommend=0）：拿真实签到与关注状态并
+    // 回写 store。登录失效抛 errno -100，hydrate 据此整批停下。
+    suspend fun superTopicExtendState(containerId: String): SuperTopicExtendState? {
+        val id = canonicalSuperTopicId(containerId) ?: return null
+        if (!hasSession()) return null
+        val root = Api.getDesktop(
+            Api.url(
+                "https://weibo.com/ajax_proxy/chaohua/page/extend",
+                mapOf("page_id" to id, "show_recommend" to "0"),
+            ),
+            desktopCookieOrNull(),
+            "https://weibo.com/p/$id/super_index",
+        )
+        if (root.opt("code")?.toString() == "100003" || root.optInt("ok", 1) == -100) {
+            throw ApiException("登录态已失效，请重新登录", "-100")
+        }
+        val state = parseSuperTopicExtendState(root, id)
+        App.superTopicStore.recordExtendState(state)
+        return state
+    }
+
+    // 给列表里签到状态未知的行后台探活补齐（并发 3，见 store 说明）。
+    // 列表页拿到已关注列表后调它，行状态随 store.version 刷新。
+    suspend fun hydrateSuperTopicCheckins(topics: List<TopicItem>) {
+        if (!hasSession()) return
+        App.superTopicStore.hydrateCheckInStates(topics) { id ->
+            superTopicExtendState(id)
+        }
+    }
+
+    // 关注 / 取关超话：桌面 chaohua/page/follow 与 unfollow（现有桌面写
+    // 通道 desktopPost），成功后回写 store 关注状态，失败抛原文案。
+    suspend fun setSuperTopicFollowing(containerId: String, follow: Boolean) {
+        val id = canonicalSuperTopicId(containerId)
+            ?: throw ApiException("无效的超话地址")
+        if (!hasSession()) throw ApiException("超话关注需要登录", "-100")
+        val path = if (follow) {
+            "/ajax_proxy/chaohua/page/follow"
+        } else {
+            "/ajax_proxy/chaohua/page/unfollow"
+        }
+        val root = desktopPost(
+            path,
+            form = linkedMapOf("page_id" to id),
+            referer = "https://weibo.com/p/$id/super_index",
+        )
+        ProbeLog.appendText(
+            "super_topic_follow",
+            "id=$id follow=$follow resp=${root.toString().take(500)}",
+        )
+        val result = parseSuperTopicFollowResult(root, follow)
+        if (!result.ok) {
+            throw ApiException(
+                result.message.ifBlank { if (follow) "关注失败" else "取消关注失败" },
+                if (result.authExpired) "-100" else null,
+            )
+        }
+        App.superTopicStore.recordFollow(id, follow)
     }
 
     /**
@@ -2292,14 +2440,14 @@ class Repo(private val context: Context, private val store: Store) {
             SuperTopicCheckinResult(false, false, msg.ifBlank { "签到失败" })
         }
         if (result.success || result.alreadyChecked) {
-            App.settings.markSuperTopicCheckin(id)
+            recordSuperTopicCheckedIn(id)
             return result
         }
         // 中间层：桌面新版 ajax_proxy 通道（COBO 8ad48b52/7d02b4da），带同源
         // Referer 与官网表单字段，排在客户端之后、旧版 legacy 之前。
         val proxy = desktopProxySuperTopicCheckin(id)
         if (proxy != null && (proxy.success || proxy.alreadyChecked)) {
-            App.settings.markSuperTopicCheckin(id)
+            recordSuperTopicCheckedIn(id)
             return proxy
         }
         // 桌面端兜底通道：客户端撞 appkey 限制/风控时，桌面端可能直接签成。
@@ -2307,7 +2455,7 @@ class Repo(private val context: Context, private val store: Store) {
         // 382001（见 supertopic-checkin-research.md），失败只记日志、静默回落客户端结果。
         val desktop = desktopSuperTopicCheckin(id)
         if (desktop != null && (desktop.success || desktop.alreadyChecked)) {
-            App.settings.markSuperTopicCheckin(id)
+            recordSuperTopicCheckedIn(id)
             return desktop
         }
         var verify = when {
@@ -2322,7 +2470,7 @@ class Repo(private val context: Context, private val store: Store) {
             val warmed = warmupSuperTopicCheckin(id)
             if (warmed != null) {
                 if (warmed.success || warmed.alreadyChecked) {
-                    App.settings.markSuperTopicCheckin(id)
+                    recordSuperTopicCheckedIn(id)
                     return warmed
                 }
                 if (warmed.needsCaptcha) verify = warmed
@@ -2466,7 +2614,10 @@ class Repo(private val context: Context, private val store: Store) {
                 desktopCookieOrNull(),
                 "https://weibo.com/p/$id/super_index",
             )
-            parseSuperTopicExtendSigned(root)
+            // extend 探到的签到 / 关注状态顺手回写统一 store，两页对齐。
+            val state = parseSuperTopicExtendState(root, id)
+            App.superTopicStore.recordExtendState(state)
+            state.checkedIn == true || parseSuperTopicExtendSigned(root)
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
             ProbeLog.appendText("super_checkin_warmup", "id=$id extend_error=${e.message}")
@@ -2914,6 +3065,51 @@ class Repo(private val context: Context, private val store: Store) {
             ?: throw ApiException(
                 root.str("msg").ifBlank { root.str("message", "保存失败") },
             )
+    }
+
+    // 同一条微博改可见范围的在飞标记：连点只放行一次，免得连打两次写接口招频控。
+    private val modifyVisibleInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    // 事后修改自己微博的可见范围：桌面通道 `statuses/modifyVisible`，与编辑微博同族，
+    // 走 desktopPost 的 XSRF 刷新重试；referer 按网页版详情页给。
+    // visible 码与发帖的 visible.type 不是同一张表（好友圈 6 改传 2），映射收在
+    // modifyVisibleCode；密友与指定分组该接口改不了，直接报错不发请求。
+    // 成功后把新范围记进 visibilityOverrides，各处卡片即时回写，并清缓存
+    // 免得重进列表还读到改之前的本体。
+    suspend fun modifyVisible(status: Status, visibility: WeiboVisibility): StatusVisibility {
+        if (guest) throw ApiException(LOGIN_REQUIRED)
+        val code = visibility.modifyVisibleCode
+            ?: throw ApiException("这种可见范围不能事后修改，请在微博官方客户端操作")
+        val targetId = status.id.ifBlank { status.mid }
+        if (targetId.isBlank()) throw ApiException("这条微博现在不能修改可见范围")
+        if (!modifyVisibleInFlight.add(targetId)) {
+            throw ApiException("正在修改可见范围，请稍候")
+        }
+        try {
+            val root = desktopPost(
+                "/ajax/statuses/modifyVisible",
+                form = mapOf(
+                    "ids" to targetId,
+                    "visible" to code,
+                ),
+                referer = "https://weibo.com/detail/$targetId",
+            )
+            checkDesktopOk(root, "修改可见范围失败")
+            val applied = StatusVisibility(
+                type = visibility.code,
+                label = defaultVisibilityLabel(visibility.code),
+            )
+            withContext(Dispatchers.Main.immediate) {
+                visibilityOverrides[targetId] = applied
+                if (status.mid.isNotBlank()) visibilityOverrides[status.mid] = applied
+                if (status.id.isNotBlank()) visibilityOverrides[status.id] = applied
+                visibilityVersion++
+            }
+            App.cache.clear()
+            return applied
+        } finally {
+            modifyVisibleInFlight.remove(targetId)
+        }
     }
 
     /**

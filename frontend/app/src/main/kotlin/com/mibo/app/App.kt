@@ -29,6 +29,7 @@ import com.mibo.app.data.Settings
 import com.mibo.app.data.Status
 import com.mibo.app.data.BlockedAuthor
 import com.mibo.app.data.Store
+import com.mibo.app.data.SuperTopicStore
 import com.mibo.app.screen.hasUnread
 import com.mibo.app.data.UpdateInfo
 import com.mibo.app.data.Updater
@@ -81,6 +82,11 @@ object App {
     lateinit var settings: Settings
         private set
     lateinit var cache: CacheStore
+        private set
+
+    // 超话统一状态（签到 / 关注 / 本地置顶），账号作用域，切号重置见
+    // Repo.resetAccountCaches。常访 recentSuperTopics 仍在 Settings，不合并。
+    lateinit var superTopicStore: SuperTopicStore
         private set
 
     /** 首页时间线的续看快照，见 [FeedSnapshotStore]。 */
@@ -625,8 +631,14 @@ object App {
         FollowTags.attach(store)
         cache = CacheStore(this.context)
         snapshots = FeedSnapshotStore(this.context)
+        // store 先于 Repo 建：resetAccountCaches 挂了它的 reset，任何时候
+        // 调用都不能踩未初始化。uid 现读 Repo 会话，构造时不调用 provider。
+        superTopicStore = SuperTopicStore(this.context) {
+            if (isRepoReady()) repo.session?.uid else null
+        }
         repo = Repo(this.context, store)
         settings = Settings(this.context)
         settings.loadFeedSelectionsFor(repo.session?.uid.orEmpty())
+        superTopicStore.ensureLoaded()
     }
 }

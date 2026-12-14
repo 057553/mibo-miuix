@@ -138,8 +138,20 @@ fun SuperTopicScreen(nav: NavState, containerId: String, fallbackUrl: String) {
     val density = LocalDensity.current
     val horizontalPadding = searchHorizontalPadding()
     var checkinBusy by remember(baseId) { mutableStateOf(false) }
-    var checkedInToday by remember(baseId) {
-        mutableStateOf(App.repo.superTopicCheckedInToday(baseId))
+    var followBusy by remember(baseId) { mutableStateOf(false) }
+    // 签到 / 关注状态读统一 store（与列表页共享），version 变化触发重组；
+    // store 还不知道签到时回退旧本地记录。写操作成功后 Repo 回写 store。
+    val topicStore = App.superTopicStore
+    val storeVersion = topicStore.version
+    val checkedInToday = topicStore.isCheckedIn(baseId) ||
+        App.repo.superTopicCheckedInToday(baseId)
+    val followed = topicStore.followed(baseId)
+
+    // 进详情页探活一次 extend，把真实签到 / 关注状态同步进 store。
+    LaunchedEffect(baseId) {
+        if (!App.repo.guest) {
+            runCatching { App.repo.superTopicExtendState(baseId) }
+        }
     }
 
     val fallbackTopHeight = pinnedHeight(TwoRowFirstRowHeight, TwoRowSecondRowHeight)
@@ -242,6 +254,33 @@ fun SuperTopicScreen(nav: NavState, containerId: String, fallbackUrl: String) {
                                                     Spacer(Modifier.weight(1f))
                                                     TextButton(
                                                         text = when {
+                                                            followBusy -> "处理中…"
+                                                            followed == true -> "已关注"
+                                                            followed == false -> "关注"
+                                                            else -> "关注"
+                                                        },
+                                                        enabled = !followBusy,
+                                                        onClick = {
+                                                            followBusy = true
+                                                            scope.launch {
+                                                                try {
+                                                                    App.repo.setSuperTopicFollowing(
+                                                                        baseId,
+                                                                        followed != true,
+                                                                    )
+                                                                } catch (e: CancellationException) {
+                                                                    throw e
+                                                                } catch (e: Exception) {
+                                                                    App.toast(e.message ?: "操作失败")
+                                                                } finally {
+                                                                    followBusy = false
+                                                                }
+                                                            }
+                                                        },
+                                                        modifier = Modifier.testTag("supertopic_follow"),
+                                                    )
+                                                    TextButton(
+                                                        text = when {
                                                             checkinBusy -> "签到中…"
                                                             checkedInToday -> "已签到"
                                                             else -> "签到"
@@ -251,10 +290,8 @@ fun SuperTopicScreen(nav: NavState, containerId: String, fallbackUrl: String) {
                                                             checkinBusy = true
                                                             scope.launch {
                                                                 try {
+                                                                    // 成功后 Repo 回写 store，按钮随 version 刷新。
                                                                     val result = App.repo.superTopicCheckin(baseId)
-                                                                    if (result.success || result.alreadyChecked) {
-                                                                        checkedInToday = true
-                                                                    }
                                                                     App.toast(result.message)
                                                                 } catch (e: CancellationException) {
                                                                     throw e
@@ -312,7 +349,7 @@ fun SuperTopicScreen(nav: NavState, containerId: String, fallbackUrl: String) {
                                     onVideo = { nav.push(Route.Video(it.url, it.title, it.isLive, it.altUrl, it.oid)) },
                                     onLike = { anchor -> scope.launch { feed.like(index, anchor) } },
                                     onRepost = { App.requestRepost(status) },
-                                    onComment = { App.requestComment(status) },
+                                    onComment = { nav.push(Route.Detail(status.id, status.mid, feed.readOnly), origin) },
                                 )
                             }
                             if (feed.items.isNotEmpty()) {

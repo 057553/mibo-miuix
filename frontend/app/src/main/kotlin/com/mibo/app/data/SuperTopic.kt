@@ -89,6 +89,93 @@ fun parseFollowedSuperTopics(root: JSONObject): Pair<List<TopicItem>, String> {
     return out to sinceId
 }
 
+// 超话 id 规范化：剥掉 1022: 前缀、频道后缀（_-_feed 等）与链接外壳，只留
+// 裸的 100808 加 32 位十六进制。store 的键、置顶与状态表都以它为准，
+// 同一超话不同入口进来不会记成两份。认不出时返回 null，不猜。
+fun canonicalSuperTopicId(raw: String?): String? {
+    if (raw.isNullOrBlank()) return null
+    return superTopicContainer.find(raw)?.value?.lowercase()
+}
+
+// JSON 里布尔的几种下发形状（true / 1 / "1"）统一判读，缺字段返回 null。
+private fun JSONObject.boolOrNull(key: String): Boolean? {
+    val value = opt(key) ?: return null
+    if (value == JSONObject.NULL) return null
+    return when (value) {
+        is Boolean -> value
+        is Number -> value.toInt() != 0
+        else -> when (value.toString().trim().lowercase()) {
+            "1", "true" -> true
+            "0", "false" -> false
+            else -> null
+        }
+    }
+}
+
+private val superTopicLevelPattern = Regex("LV\\.?\\s*\\d+", RegexOption.IGNORE_CASE)
+private val superTopicWhitespace = Regex("\\s+")
+
+// 解析桌面端已关注超话（weibo.com/ajax/profile/topicContent，tabid 为
+// 231093_-_chaohua）：只读 data.list 里的已关注项，fixedData 里的推荐
+// 整段忽略——这是换掉 m 容器列表混入推荐的关键。following 明确为假的
+// 占位项也跳过。返回条目与下一页游标（w:页码，无下一页时为空串）。
+// desc1 保持与容器解析同形（等级加简介），desc2 放粉丝文案。
+fun parseDesktopFollowedSuperTopics(root: JSONObject, page: Int): Pair<List<TopicItem>, String> {
+    val data = root.optJSONObject("data")?.takeIf { it.has("list") } ?: root
+    val list = data.optJSONArray("list") ?: return emptyList<TopicItem>() to ""
+    val seen = HashSet<String>()
+    val out = ArrayList<TopicItem>()
+    for (i in 0 until list.length()) {
+        val item = list.optJSONObject(i) ?: continue
+        val following = item.boolOrNull("following") ?: item.boolOrNull("is_followed")
+        if (following == false) continue
+        val title = item.str("title").trim()
+        if (title.isBlank()) continue
+        val rawId = item.str("oid").ifBlank { item.str("idstr") }.ifBlank { item.str("link") }
+        val id = canonicalSuperTopicId(rawId) ?: continue
+        if (!seen.add(id)) continue
+        var level: String? = null
+        var followers: String? = null
+        val descParts = ArrayList<String>()
+        for (raw in listOf(item.str("content1"), item.str("content2"))) {
+            var text = raw.replace(superTopicWhitespace, " ").trim()
+            if (text.isEmpty()) continue
+            val match = superTopicLevelPattern.find(text)
+            if (match != null && level == null) {
+                level = match.value.replace(superTopicWhitespace, "").uppercase()
+                text = text.removeRange(match.range).trim()
+            }
+            if (text.isEmpty()) continue
+            if (followers == null && text.contains("粉丝")) {
+                followers = text
+            } else {
+                descParts += text
+            }
+        }
+        val picRaw = item.str("pic").ifBlank { item.str("avatar_hd") }.trim()
+        val pic = when {
+            picRaw.startsWith("//") -> "https:$picRaw"
+            picRaw.startsWith("http://") -> "https://" + picRaw.removePrefix("http://")
+            else -> picRaw
+        }
+        out += TopicItem(
+            title = title,
+            desc1 = listOfNotNull(
+                level,
+                descParts.joinToString(" · ").takeIf { it.isNotEmpty() },
+            ).joinToString(" "),
+            desc2 = followers.orEmpty(),
+            scheme = "https://weibo.com/p/$id/super_index",
+            containerId = id,
+            pic = pic,
+        )
+    }
+    val maxPage = data.int("max_page", 0)
+    val nextCursor = data.int("next_cursor", 0)
+    val hasMore = if (maxPage > 0) page < maxPage else nextCursor != 0 && out.isNotEmpty()
+    return out to if (hasMore) "w:${page + 1}" else ""
+}
+
 data class SuperTopicCheckinResult(
     val success: Boolean,
     val alreadyChecked: Boolean,
@@ -264,6 +351,89 @@ fun parseSuperTopicExtendSigned(root: JSONObject): Boolean =
     root.optInt("is_sign", -1) == 1 ||
         root.optInt("sign_status", -1) == 1 ||
         isSuperTopicSignedText(root.str("sign_btn_text"))
+
+// 一次 extend 探活拿到的状态：checkedIn / followed 为 null 表示响应里
+// 没给这个字段（未知），与明确的 false 分开，store 据此决定记不记。
+data class SuperTopicExtendState(
+    val containerId: String,
+    val checkedIn: Boolean? = null,
+    val followed: Boolean? = null,
+)
+
+// 解析桌面 extend（ajax_proxy/chaohua/page/extend）的签到与关注状态：
+// 优先读 is_checked / is_followed 布尔字段，缺了再看签到 / 关注按钮文案。
+// 字段可能平铺在根上，也可能包在 data 里，两处都看。
+fun parseSuperTopicExtendState(root: JSONObject, containerId: String): SuperTopicExtendState {
+    val data = root.optJSONObject("data")
+    fun bool(key: String): Boolean? = root.boolOrNull(key) ?: data?.boolOrNull(key)
+    fun text(key: String): String =
+        root.str(key).ifBlank { data?.str(key).orEmpty() }.trim()
+    val signText = text("sign_btn_text")
+    val checkedIn = bool("is_checked")
+        ?: bool("is_sign")
+        ?: bool("sign_status")
+        ?: when {
+            isSuperTopicSignedText(signText) -> true
+            signText.contains("签到") -> false
+            else -> null
+        }
+    val followText = text("follow_btn_text")
+    val followed = bool("is_followed")
+        ?: bool("following")
+        ?: when (followText) {
+            "已关注" -> true
+            "关注", "+关注", "加关注" -> false
+            else -> null
+        }
+    return SuperTopicExtendState(
+        containerId = canonicalSuperTopicId(containerId)
+            ?: containerId.trim().lowercase(),
+        checkedIn = checkedIn,
+        followed = followed,
+    )
+}
+
+data class SuperTopicFollowResult(
+    val ok: Boolean,
+    val authExpired: Boolean = false,
+    val message: String = "",
+)
+
+// 解析桌面关注 / 取关超话（ajax_proxy/chaohua/page/follow 与 unfollow）
+// 的响应信封，判读照 INF：100003 是登录失效；关注成功码 100000 且
+// follow_btn_text 不是已关注时其实没关上（多半撞关注上限）；取关成功
+// 码 10000 或 100000。无 code 但 ok=1 的形状也认成功。
+fun parseSuperTopicFollowResult(root: JSONObject, follow: Boolean): SuperTopicFollowResult {
+    val code = root.opt("code")?.toString()?.trim()?.takeIf { it != "null" }.orEmpty()
+    val msg = root.str("msg").ifBlank { root.str("message") }.trim()
+    if (code == "100003" || root.optInt("ok", 1) == -100 || msg == "请先登录") {
+        return SuperTopicFollowResult(
+            ok = false,
+            authExpired = true,
+            message = msg.ifBlank { "请先登录" },
+        )
+    }
+    val codeOk = if (follow) {
+        code == "100000"
+    } else {
+        code == "10000" || code == "100000"
+    } || (code.isBlank() && root.optInt("ok", 0) == 1)
+    if (!codeOk) {
+        return SuperTopicFollowResult(
+            ok = false,
+            message = msg.ifBlank { if (follow) "关注失败" else "取消关注失败" },
+        )
+    }
+    if (follow) {
+        val followText = root.str("follow_btn_text")
+            .ifBlank { root.optJSONObject("data")?.str("follow_btn_text").orEmpty() }
+            .trim()
+        if (followText.isNotBlank() && followText != "已关注") {
+            return SuperTopicFollowResult(ok = false, message = msg.ifBlank { "关注失败" })
+        }
+    }
+    return SuperTopicFollowResult(ok = true)
+}
 
 /**
  * 从超话页（客户端 `page` 容器）响应里提取签到按钮的 `request_url`：服务端现下发的

@@ -49,13 +49,17 @@ internal fun morphRect(card: Rect, width: Float, height: Float, p: Float, drag: 
 
 /**
  * How far the snapshot-to-page crossfade has run at [p]: the frozen card holds the
- * frame alone until 0.35, the page fades in over it until 0.65, and past that the page
- * stands alone. Smoothstepped so neither face pops at the ends of the interval. The
- * two alphas are complements, so the frame never goes translucent mid-handover and
- * the list underneath cannot bleed through.
+ * frame alone until 0.25, the page fades in over it until 0.55, and past that the page
+ * stands alone. The interval sits early on purpose: the page now scales with the frame
+ * (see ExpandLayer), so it can take over while the frame is still small instead of
+ * appearing at full size beside the card's copy, and the snapshot covers the stretch
+ * where the page's non-uniform scale is furthest from its settled shape. Smoothstepped
+ * so neither face pops at the ends of the interval. The two alphas are complements, so
+ * the frame never goes translucent mid-handover and the list underneath cannot bleed
+ * through.
  */
 internal fun morphCrossfade(p: Float): Float {
-    val t = ((p - 0.35f) / 0.3f).coerceIn(0f, 1f)
+    val t = ((p - 0.25f) / 0.3f).coerceIn(0f, 1f)
     return t * t * (3f - 2f * t)
 }
 

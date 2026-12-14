@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -738,15 +739,19 @@ private fun RouteLayer(
  * The detail morph: the tapped card itself becomes the page. One frame travels from
  * the card's rect to the full screen on both axes (see morphRect), its corner radius
  * shrinking from the card's to zero, while the list underneath scales back and dims
- * (see RouteLayer). Inside the frame two faces crossfade (see morphCrossfade): the
- * frozen card snapshot, scaled to fill the frame so it grows with it, holds the first
- * beat alone; then the page — laid out at its final size from the first frame, never
- * relaid out mid-flight — fades in over the snapshot as the snapshot fades out. The
- * page is not drawn at all before the fade starts, so its own copy of the post never
- * sits beside the card's copy at full strength; during the fade the snapshot covers
- * the same frame the page is appearing in, which is what keeps the handover from
- * reading as two copies of the same text. The way back is the same morph in reverse,
- * landing the snapshot on the card it came from.
+ * (see RouteLayer). Inside the frame two faces crossfade (see morphCrossfade), and
+ * both faces occupy the frame itself: the frozen card snapshot is scaled from the
+ * card's size to the frame's, and the page — laid out at its final size from the first
+ * frame, never relaid out mid-flight — is scaled and translated by a graphics layer
+ * so its full-screen rect lands exactly on the frame. The page therefore grows and
+ * shrinks with the card instead of standing at full size behind a travelling clip
+ * window, which is what put two copies of the post's text on screen at once: the
+ * snapshot stretching at the side, the page's own text already at final size over the
+ * list. The page is not drawn at all before the fade starts; during the fade the
+ * snapshot covers the same rect the page is appearing in, which also masks the page's
+ * non-uniform scale while it is furthest from its settled shape. The way back is the
+ * same morph in reverse, the same transform driven by the same progress, landing the
+ * snapshot on the card it came from.
  */
 @Composable
 private fun ExpandLayer(
@@ -833,9 +838,11 @@ private fun ExpandLayer(
                     if (fade < 1f) {
                         // The snapshot, scaled from the card's size to the frame's so it
                         // grows and shrinks with the morph instead of sitting at card
-                        // size inside a travelling window. Drawn over the page while it
-                        // fades in; the two alphas are complements, so the frame's tone
-                        // never dips and the list cannot show through the handover.
+                        // size inside a travelling window. It lands on the same rect
+                        // the page's layer transform puts the page on, so the two faces
+                        // crossfade in place. Drawn over the page while it fades in;
+                        // the two alphas are complements, so the frame's tone never
+                        // dips and the list cannot show through the handover.
                         val frame = morphRect(bounds, size.width, size.height, p, offset())
                         withTransform({
                             translate(frame.left, frame.top)
@@ -864,9 +871,44 @@ private fun ExpandLayer(
             Box(
                 Modifier
                     .fillMaxSize()
+                    .graphicsLayer {
+                        // The page rides the frame: scaled from its full-screen layout
+                        // rect onto the frame rect, origin at the top-left so the
+                        // translation is simply the frame's corner, and the whole page
+                        // (glass bars included) grows and shrinks as one object with
+                        // the card. The drag offset is already inside the frame (see
+                        // morphRect), so it is counted once here and nowhere else.
+                        // Reading progress and offset in the layer block keeps the
+                        // morph off the composition, same as the clip above. Settled,
+                        // and when the card is off screen and the page only fades, the
+                        // transform is identity, reset in full every pass so no scale
+                        // from an earlier frame can linger.
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        val p = progress()
+                        val anchor = visibleAnchor(
+                            bounds, size.width.toFloat(), size.height.toFloat(),
+                        )
+                        if (anchor == null || size.width == 0 || size.height == 0 ||
+                            (p == 1f && offset() == Offset.Zero)
+                        ) {
+                            scaleX = 1f
+                            scaleY = 1f
+                            translationX = 0f
+                            translationY = 0f
+                        } else {
+                            val frame = morphRect(
+                                bounds, size.width.toFloat(), size.height.toFloat(), p, offset(),
+                            )
+                            scaleX = (frame.width / size.width).coerceAtLeast(0f)
+                            scaleY = (frame.height / size.height).coerceAtLeast(0f)
+                            translationX = frame.left
+                            translationY = frame.top
+                        }
+                    }
                     // The frame keeps the page's own tone whatever the page is doing: on
                     // the way out the list underneath would otherwise show through the
-                    // shrinking frame between the two faces.
+                    // shrinking frame between the two faces. The background sits inside
+                    // the layer above, so the tone fills the frame, not the screen.
                     .background(surface)
             ) {
                 content()

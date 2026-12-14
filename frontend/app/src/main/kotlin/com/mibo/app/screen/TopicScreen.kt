@@ -3,6 +3,7 @@ package com.mibo.app.screen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +24,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import com.mibo.app.App
 import com.mibo.app.data.ApiException
 import com.mibo.app.data.TopicItem
+import com.mibo.app.data.canonicalSuperTopicId
 import com.mibo.app.data.superTopicId
 import com.mibo.app.ui.AppBarSurface
 import com.mibo.app.ui.LocalBackdrop
@@ -61,13 +62,15 @@ import com.mibo.app.ui.resolveWeiboLink
 import com.mibo.app.ui.components.BackIconButton
 import com.mibo.app.ui.components.EmptyState
 import com.mibo.app.ui.components.ErrorState
+import com.mibo.app.ui.components.FullPageRefreshTexts
 import com.mibo.app.ui.components.LoadingState
 import com.mibo.app.ui.components.navBottomPadding
-import com.mibo.app.ui.hyperGlassMaterial
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.PullToRefresh
+import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.basic.SearchClearButton
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
@@ -79,6 +82,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
+import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -164,7 +168,7 @@ private fun Modifier.softGlassCapsule(radius: Dp): Modifier {
             shape = GlassShape(radius),
             style = GlassDefaults.style(isDark),
             alpha = App.settings.barGlassAlpha,
-            material = hyperGlassMaterial(isDark),
+            material = GlassMaterials.puredThinGlass(isDark),
             stroke = GlassEdgeStrokes.forTheme(isDark),
             shadow = null,
             shading = false,
@@ -177,12 +181,17 @@ private fun Modifier.softGlassCapsule(radius: Dp): Modifier {
 }
 
 @Composable
-private fun TopicRow(title: String, description: String, onClick: () -> Unit) {
+private fun TopicRow(
+    title: String,
+    description: String,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .softGlassCapsule(18.dp)
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 18.dp, vertical = 13.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -203,16 +212,49 @@ fun TopicScreen(nav: NavState, initial: String = "") {
     var query by remember { mutableStateOf(initial) }
     val store = remember { SuperTopicSearchStore() }
     var recents by remember { mutableStateOf(App.settings.recentSuperTopics()) }
-    var followed by remember { mutableStateOf<List<TopicItem>>(emptyList()) }
-    var followedLoaded by remember { mutableStateOf(false) }
-    var batchBusy by remember { mutableStateOf(false) }
-    var batchNote by remember { mutableStateOf("") }
-    var checkinTick by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     var searchJob by remember { mutableStateOf<Job?>(null) }
     val listState = rememberLazyListState()
     val backdrop = rememberLayerBackdrop()
     val blur = blurEffectsEnabled()
+    // 已关注超话与统一状态 store：签到 / 关注 / 置顶都读 store，
+    // 列表页与详情页共享同一份，不再各页自持。
+    val topicStore = App.superTopicStore
+    var followed by remember { mutableStateOf<List<TopicItem>>(emptyList()) }
+    var followedLoading by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
+    val pullState = rememberPullToRefreshState()
+
+    suspend fun loadFollowed() {
+        if (App.repo.guest) return
+        followedLoading = true
+        try {
+            followed = App.repo.followedSuperTopics()
+            // 签到状态未知的行后台探活补齐，行状态随 store.version 刷新。
+            App.repo.hydrateSuperTopicCheckins(followed)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // 已关注拉取失败不打扰搜索与常访，下拉可重试。
+        } finally {
+            followedLoading = false
+        }
+    }
+
+    LaunchedEffect(Unit) { loadFollowed() }
+
+    fun togglePin(topic: TopicItem) {
+        val pinned = topicStore.togglePin(topic)
+        App.toast(if (pinned) "已置顶" else "已取消置顶")
+    }
+
+    // 行副标题拼 store 状态：置顶 / 今日已签到，未知不显示。
+    fun statusSuffix(topic: TopicItem): String {
+        val parts = mutableListOf<String>()
+        if (topicStore.isPinned(topic.containerId)) parts += "置顶"
+        if (topicStore.isCheckedIn(topic.containerId)) parts += "已签到"
+        return parts.joinToString(" · ")
+    }
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
     val searchRowHeight = 52.dp
 
@@ -221,36 +263,6 @@ fun TopicScreen(nav: NavState, initial: String = "") {
         val original = topic.scheme.takeIf { it != id && superTopicId(it) == id }
         val fallback = original?.let(::resolveWeiboLink) ?: "https://m.weibo.cn/p/index?containerid=$id"
         nav.push(Route.SuperTopic(id, fallback))
-    }
-
-    fun runBatchCheckin() {
-        if (batchBusy) return
-        batchBusy = true
-        batchNote = ""
-        scope.launch {
-            try {
-                val r = App.repo.checkinAllFollowedSuperTopics()
-                batchNote = when {
-                    r.stoppedReason.isNotBlank() -> "已签 ${r.done}/${r.total}，中断：${r.stoppedReason}"
-                    r.failed > 0 -> "已签 ${r.done}/${r.total}，失败 ${r.failed} 个"
-                    r.fresh > 0 -> "签到完成：新签 ${r.fresh} 个，共 ${r.done}/${r.total}"
-                    else -> "今日已全部签到（${r.done}/${r.total}）"
-                }
-                App.toast(batchNote)
-            } catch (e: ApiException) {
-                batchNote = e.message ?: "签到失败"
-            }
-            checkinTick++
-            batchBusy = false
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        if (App.repo.hasSession()) {
-            followed = App.repo.followedSuperTopics()
-            followedLoaded = true
-            if (App.settings.superTopicAutoCheckin) runBatchCheckin()
-        }
     }
 
     fun submit() {
@@ -277,6 +289,28 @@ fun TopicScreen(nav: NavState, initial: String = "") {
 
     Box(Modifier.fillMaxSize().background(pageContainerColor())) {
         Box(Modifier.fillMaxSize().layerBackdropIf(blur, backdrop)) {
+          PullToRefresh(
+            isRefreshing = refreshing,
+            onRefresh = {
+                scope.launch {
+                    refreshing = true
+                    try {
+                        // 清掉缓存的未签 false，他端刚签到的重新探活。
+                        App.repo.clearUncheckedSuperTopicCache()
+                        recents = App.settings.recentSuperTopics()
+                        loadFollowed()
+                    } finally {
+                        refreshing = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+            pullToRefreshState = pullState,
+            contentPadding = PaddingValues(
+                top = glassBarContentTop(topBarHeight + searchRowHeight + 16.dp, 8.dp),
+            ),
+            refreshTexts = FullPageRefreshTexts,
+          ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().scrollEndHaptic(),
@@ -289,88 +323,34 @@ fun TopicScreen(nav: NavState, initial: String = "") {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val showSections = !store.loading && store.error == null && !store.completed && store.results.isEmpty()
-                if (showSections && followedLoaded) {
-                    item(key = "checkin_card_$checkinTick") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .softGlassCapsule(18.dp)
-                                .padding(horizontal = 18.dp, vertical = 13.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text("超话自动签到", fontSize = 15.sp, modifier = Modifier.weight(1f))
-                                if (followed.isNotEmpty()) {
-                                    Box(
-                                        modifier = Modifier
-                                            .softGlassCapsule(50.dp)
-                                            .clickable(enabled = !batchBusy) { runBatchCheckin() }
-                                            .padding(horizontal = 14.dp, vertical = 7.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(if (batchBusy) "签到中…" else "一键签到", fontSize = 13.sp)
-                                    }
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .softGlassCapsule(50.dp)
-                                        .clickable {
-                                            val next = !App.settings.superTopicAutoCheckin
-                                            App.settings.applySuperTopicAutoCheckin(next)
-                                            if (next) runBatchCheckin()
-                                        }
-                                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(if (App.settings.superTopicAutoCheckin) "已开启" else "已关闭", fontSize = 13.sp)
-                                }
-                            }
-                            val doneCount = followed.count {
-                                it.containerId?.let { cid -> App.repo.superTopicCheckedInToday(cid) } == true
-                            }
-                            val note = when {
-                                batchBusy -> "正在给关注的超话签到…"
-                                batchNote.isNotBlank() -> batchNote
-                                followed.isEmpty() -> "暂无关注的超话"
-                                doneCount >= followed.size -> "今日已全部签到（${followed.size} 个）"
-                                else -> "今日已签 $doneCount/${followed.size} 个"
-                            }
-                            Text(
-                                note,
-                                fontSize = 12.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                            )
-                        }
-                    }
-                }
-                if (showSections && followed.isNotEmpty()) {
+                // 读 store.version：签到 / 关注 / 置顶变化时整表重组。
+                val storeVersion = topicStore.version
+                if (showSections && (followed.isNotEmpty() || followedLoading || topicStore.pinnedTopics.isNotEmpty())) {
                     item {
                         Text("我关注的超话", fontSize = 14.sp)
                     }
-                    items(followed.chunked(2), key = { "followed_row_" + it.first().containerId }) { pair ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            for (topic in pair) {
-                                Box(Modifier.weight(1f)) {
-                                    TopicRow(
-                                        title = topic.title,
-                                        description = if (
-                                            topic.containerId?.let { App.repo.superTopicCheckedInToday(it) } == true
-                                        ) {
-                                            "今日已签到"
-                                        } else {
-                                            ""
-                                        },
-                                        onClick = { openTopic(topic) },
-                                    )
-                                }
-                            }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
-                        }
+                    if (followed.isEmpty()) {
+                        item { LoadingState() }
+                    }
+                    items(
+                        topicStore.applyPins(followed),
+                        key = { "followed_" + (canonicalSuperTopicId(it.containerId) ?: it.title) },
+                    ) { topic ->
+                        val desc = listOf(topic.desc1, topic.desc2, statusSuffix(topic))
+                            .filter { it.isNotBlank() }.joinToString(" · ")
+                        TopicRow(
+                            title = topic.title,
+                            description = desc,
+                            onClick = { openTopic(topic) },
+                            onLongClick = { togglePin(topic) },
+                        )
                     }
                 }
-                if (showSections && recents.isNotEmpty()) {
+                // 常访行与置顶去重：已置顶的在上方已关注区展示，不再重复。
+                val visibleRecents = recents.filter {
+                    !topicStore.isPinned(it.containerId)
+                }
+                if (showSections && visibleRecents.isNotEmpty()) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("浏览过的超话", fontSize = 14.sp, modifier = Modifier.weight(1f))
@@ -388,16 +368,21 @@ fun TopicScreen(nav: NavState, initial: String = "") {
                             }
                         }
                     }
-                    items(recents.chunked(2), key = { "recent_row_" + it.first().containerId }) { pair ->
+                    items(visibleRecents.chunked(2), key = { "recent_row_" + it.first().containerId }) { pair ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (topic in pair) {
                                 Box(Modifier.weight(1f)) {
+                                    val recentItem = TopicItem(
+                                        topic.title,
+                                        scheme = topic.containerId,
+                                        containerId = topic.containerId,
+                                        pic = topic.avatar,
+                                    )
                                     TopicRow(
                                         title = topic.title,
-                                        description = "",
-                                        onClick = {
-                                            openTopic(TopicItem(topic.title, scheme = topic.containerId, containerId = topic.containerId))
-                                        },
+                                        description = statusSuffix(recentItem),
+                                        onClick = { openTopic(recentItem) },
+                                        onLongClick = { togglePin(recentItem) },
                                     )
                                 }
                             }
@@ -423,13 +408,16 @@ fun TopicScreen(nav: NavState, initial: String = "") {
                         items(store.results, key = { it.containerId!! }) { topic ->
                             TopicRow(
                                 title = topic.title,
-                                description = listOf(topic.desc1, topic.desc2).filter { it.isNotBlank() }.joinToString(" · "),
+                                description = listOf(topic.desc1, topic.desc2, statusSuffix(topic))
+                                    .filter { it.isNotBlank() }.joinToString(" · "),
                                 onClick = { openTopic(topic) },
+                                onLongClick = { togglePin(topic) },
                             )
                         }
                     }
                 }
             }
+          }
         }
 
         CompositionLocalProvider(

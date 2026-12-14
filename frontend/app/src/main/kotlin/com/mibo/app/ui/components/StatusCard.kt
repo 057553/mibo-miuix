@@ -78,6 +78,7 @@ import com.mibo.app.data.User
 import com.mibo.app.data.VerifiedKind
 import com.mibo.app.data.VideoInfo
 import com.mibo.app.data.VoteInfo
+import com.mibo.app.data.WeiboVisibility
 import com.mibo.app.data.formatWeiboTime
 import com.mibo.app.data.superTopicId
 import com.mibo.app.ui.MiboIcons
@@ -161,8 +162,15 @@ fun StatusCard(
     foldLongText: Boolean = true,
 ) {
     if (App.repo.isDeleted(status.id)) return
+    // 本机刚改过可见范围时，卡片副本里的 visible 还是旧的，以 Repo 的覆盖为准显示。
+    val visibilityOverride = App.repo.visibilityOverride(status.id, status.mid)
+    val displayStatus = if (visibilityOverride != null) {
+        status.copy(visibility = visibilityOverride)
+    } else {
+        status
+    }
     // 列表画过就记住这条，详情页第一帧直接用它，不用再等接口。
-    LaunchedEffect(status) { StatusMemory.remember(status) }
+    LaunchedEffect(displayStatus) { StatusMemory.remember(displayStatus) }
     val scheme = MiuixTheme.colorScheme
     val scope = rememberCoroutineScope()
     val effectiveFavorited = App.repo.isFavorited(status.id)
@@ -193,6 +201,17 @@ fun StatusCard(
                 }
             }
         }
+    } else {
+        null
+    }
+    // 修改可见范围：与编辑、删除同一口径（本人微博 + 已登录）。选项只给
+    // modifyVisible 改得了的四档（公开/仅粉丝/好友圈/私密），密友与指定分组
+    // 该接口没有对应码，不放进弹窗。当前是密友/分组时弹窗里没有选中项，
+    // 选一档即改过去。
+    var showVisibilityPicker by remember(status.id) { mutableStateOf(false) }
+    var modifyingVisibility by remember(status.id) { mutableStateOf(false) }
+    val handleModifyVisible: (() -> Unit)? = if (canDelete) {
+        { if (!modifyingVisibility) showVisibilityPicker = true }
     } else {
         null
     }
@@ -304,7 +323,7 @@ fun StatusCard(
         }
     val content: @Composable ColumnScope.() -> Unit = {
         StatusHeader(
-            status = status,
+            status = displayStatus,
             onUser = onUser,
             compact = compact,
             favorited = effectiveFavorited,
@@ -313,6 +332,7 @@ fun StatusCard(
             onToggleCloudFavorite = null,
             onDelete = if (canDelete) { { if (!deleting) confirmDelete = true } } else null,
             onEdit = handleEdit,
+            onModifyVisible = handleModifyVisible,
             onCopyLinks = handleCopyLinks,
             onCopyWeiboLink = handleCopyWeiboLink,
             onShareImage = handleShareImage,
@@ -454,6 +474,37 @@ fun StatusCard(
             },
         )
     }
+    if (showVisibilityPicker) {
+        val currentVisibility = WeiboVisibility.fromVisibleType(
+            displayStatus.visibility?.type,
+            displayStatus.visibility?.listId.orEmpty(),
+        )
+        VisibilityPickerDialog(
+            selected = currentVisibility,
+            options = WeiboVisibility.modifyEntries,
+            showGroups = false,
+            onDismiss = { showVisibilityPicker = false },
+            onPick = { picked ->
+                showVisibilityPicker = false
+                if (picked == currentVisibility) {
+                    App.toast("已经是该可见范围")
+                } else if (!modifyingVisibility) {
+                    modifyingVisibility = true
+                    scope.launch {
+                        runCatching { App.repo.modifyVisible(status, picked) }
+                            .onSuccess { applied ->
+                                StatusMemory.remember(status.copy(visibility = applied))
+                                App.toast("可见范围已修改为「${picked.label}」")
+                            }
+                            .onFailure {
+                                App.toast(it.message ?: "修改可见范围失败")
+                            }
+                        modifyingVisibility = false
+                    }
+                }
+            },
+        )
+    }
 }
 
 /**
@@ -484,6 +535,7 @@ fun StatusHeader(
     onToggleCloudFavorite: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
+    onModifyVisible: (() -> Unit)? = null,
     onCopyLinks: (() -> Unit)? = null,
     onCopyWeiboLink: (() -> Unit)? = null,
     onShareImage: (() -> Unit)? = null,
@@ -533,7 +585,7 @@ fun StatusHeader(
                         FollowTagBadge(tag, compact = true)
                     }
                 }
-                if (showMore && (onToggleFavorite != null || onToggleCloudFavorite != null || onDelete != null || onEdit != null || onCopyLinks != null || onCopyWeiboLink != null || onShareImage != null || onBlockAuthor != null || onNotInterested != null)) {
+                if (showMore && (onToggleFavorite != null || onToggleCloudFavorite != null || onDelete != null || onEdit != null || onModifyVisible != null || onCopyLinks != null || onCopyWeiboLink != null || onShareImage != null || onBlockAuthor != null || onNotInterested != null)) {
                     Spacer(Modifier.width(6.dp))
                     StatusMoreButton(
                         statusId = status.id,
@@ -543,6 +595,7 @@ fun StatusHeader(
                         onToggleCloudFavorite = onToggleCloudFavorite,
                         onDelete = onDelete,
                         onEdit = onEdit,
+                        onModifyVisible = onModifyVisible,
                         onCopyLinks = onCopyLinks,
                         onCopyWeiboLink = onCopyWeiboLink,
                         onShareImage = onShareImage,
@@ -616,6 +669,7 @@ private fun StatusMoreButton(
     onToggleCloudFavorite: (() -> Unit)?,
     onDelete: (() -> Unit)?,
     onEdit: (() -> Unit)?,
+    onModifyVisible: (() -> Unit)?,
     onCopyLinks: (() -> Unit)?,
     onCopyWeiboLink: (() -> Unit)?,
     onShareImage: (() -> Unit)?,
@@ -683,6 +737,15 @@ private fun StatusMoreButton(
                                     text = "编辑微博",
                                     icon = MiuixIcons.Edit,
                                     onClick = onEdit,
+                                )
+                            )
+                        }
+                        if (onModifyVisible != null) {
+                            add(
+                                App.GlassMenuItem(
+                                    text = "修改可见范围",
+                                    icon = MiuixIcons.Lock,
+                                    onClick = onModifyVisible,
                                 )
                             )
                         }

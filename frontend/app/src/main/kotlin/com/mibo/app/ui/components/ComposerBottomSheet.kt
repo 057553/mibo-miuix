@@ -737,6 +737,10 @@ fun VisibilityPickerDialog(
     selected: WeiboVisibility,
     onPick: (WeiboVisibility) -> Unit,
     onDismiss: () -> Unit,
+    // 事后修改可见范围复用本弹窗时传 modifyEntries 并关掉分组区：
+    // modifyVisible 改不了密友与指定分组，给了选项也只会失败。
+    options: List<WeiboVisibility> = WeiboVisibility.entries,
+    showGroups: Boolean = true,
 ) {
     val scheme = MiuixTheme.colorScheme
     val rowShape = remember { RoundedCornerShape(14.dp) }
@@ -746,14 +750,14 @@ fun VisibilityPickerDialog(
     // 和行内读 MiuixTheme.colorScheme。两件都提前到对话框本层组合里做完（与底部
     // 「公开」pill 同一组合上下文，pill 一直正常），结果当普通参数传进内容，
     // 内容组合里不再做这两件事。
-    val fixedOptionIcons = remember {
-        WeiboVisibility.entries.map { option -> option to visibilityIcon(option) }
+    val fixedOptionIcons = remember(options) {
+        options.map { option -> option to visibilityIcon(option) }
     }
     val groupRowIcon = remember { MiuixIcons.GridView }
     val selectedRowIcon = remember { MiuixIcons.Ok }
     val isGuest = App.repo.guest
     var groups by remember { mutableStateOf<List<FollowGroup>>(emptyList()) }
-    var groupsLoading by remember { mutableStateOf(!isGuest) }
+    var groupsLoading by remember { mutableStateOf(showGroups && !isGuest) }
     var groupsError by remember { mutableStateOf(false) }
     var reloadNonce by remember { mutableIntStateOf(0) }
 
@@ -767,7 +771,7 @@ fun VisibilityPickerDialog(
     LaunchedEffect(Unit) { show = true }
 
     LaunchedEffect(isGuest, reloadNonce) {
-        if (isGuest) {
+        if (!showGroups || isGuest) {
             groups = emptyList()
             groupsLoading = false
             groupsError = false
@@ -821,7 +825,7 @@ fun VisibilityPickerDialog(
                     },
                 )
             }
-            if (!isGuest) {
+            if (showGroups && !isGuest) {
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     color = scheme.dividerLine,

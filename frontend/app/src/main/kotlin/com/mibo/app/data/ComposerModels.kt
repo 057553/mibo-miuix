@@ -55,8 +55,36 @@ sealed interface WeiboVisibility {
         // 改成每次访问现取单例：对话框打开时五个类早已初始化完毕，不可能拿到 null。
         val entries: List<WeiboVisibility>
             get() = listOf(Public, Fans, Circle, CloseFriends, Self)
+
+        // 事后修改可见范围（modifyVisible）能改到的四档，与 entries 同为计算属性现取单例。
+        // 密友与指定分组在该接口没有对应码（见 modifyVisibleCode），不进这个列表。
+        val modifyEntries: List<WeiboVisibility>
+            get() = listOf(Public, Fans, Circle, Self)
+
+        // 接口回的 visible.type 换回发帖口径的选项；认不出的类型按公开处理。
+        fun fromVisibleType(type: Int?, listId: String = ""): WeiboVisibility = when (type) {
+            Fans.code -> Fans
+            Circle.code -> Circle
+            CloseFriends.code -> CloseFriends
+            3 -> Group(listId = listId)
+            Self.code -> Self
+            else -> Public
+        }
     }
 }
+
+// 事后修改可见范围接口 `statuses/modifyVisible` 的 visible 码。
+// 这套码与发帖的 visible.type 不是同一张表：好友圈发帖是 6、事后改是 2；
+// 密友（发帖 2）与指定分组（发帖 3）在这张表里没有位置，返回 null 表示改不了，
+// 调用方不要拿发帖码硬凑——把密友的 2 发过去会被服务端当成好友圈。
+val WeiboVisibility.modifyVisibleCode: String?
+    get() = when (this) {
+        WeiboVisibility.Public -> "0"
+        WeiboVisibility.Fans -> "10"
+        WeiboVisibility.Circle -> "2"
+        WeiboVisibility.Self -> "1"
+        WeiboVisibility.CloseFriends, is WeiboVisibility.Group -> null
+    }
 
 data class TopicSuggestion(
     val title: String,
