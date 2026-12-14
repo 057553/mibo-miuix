@@ -6383,9 +6383,20 @@ class Repo(private val context: Context, private val store: Store) {
         return container("230267", cursor, force = force)
     }
 
-    /** 我赞过的微博：从个人主页 `tabsInfo` 解析赞容器，或走桌面端 `ajax/statuses/mylike`。 */
+    /**
+     * 我赞过的微博：从个人主页 `tabsInfo` 解析赞容器，或走桌面端 `ajax/statuses/mylike`。
+     *
+     * 赞容器（`230869<uid>_-_mix`）是按 page 翻页的卡片容器（INF 同款实现即
+     * `getIndex` 带 page、cardlistInfo 回 page），不是主页微博流那种 since_id
+     * 游标流：只传 since_id 时服务端要么不回游标、要么忽略参数重发第一页，
+     * 列表就停在最近一页、以前的赞永远翻不到。游标因此同时携带页码与
+     * since_id（见 [parseLikedCursor]），请求两个参数都带，服务端认哪个都
+     * 能推进；下一页游标只看本页有没有内容，空页才算到底（与收藏的
+     * page 翻页同一口径），不再依赖 cardlistInfo.since_id 是否下发。
+     */
     suspend fun likedStatuses(uid: String, cursor: String? = null, force: Boolean = false): FeedPage {
         if (!hasSession()) throw ApiException(LOGIN_REQUIRED, errno = "-100")
+        val (page, sinceId) = parseLikedCursor(cursor)
         if (isClientChannel()) {
             val cid = runCatching {
                 extractLikeTabContainerId(containerGet("profile", mapOf("uid" to uid)))
@@ -6394,14 +6405,24 @@ class Repo(private val context: Context, private val store: Store) {
             params["containerid"] = cid
             params["count"] = "20"
             params["isGetLongText"] = "1"
-            if (!cursor.isNullOrBlank()) params["since_id"] = cursor
+            if (page > 1) params["page"] = page.toString()
+            if (!sinceId.isNullOrBlank()) params["since_id"] = sinceId
             val root = containerGet("profile/statuses", params)
             applyCachedLongTextCardsRoot(root)
             val parsed = parseContainerCards(root)
-            if (parsed.items.isNotEmpty() || root.optJSONArray("cards") != null) return parsed
+            if (parsed.items.isNotEmpty() || root.optJSONArray("cards") != null) {
+                return parsed.copy(
+                    sinceId = nextLikedCursor(page, parsed.sinceId, parsed.items.size),
+                )
+            }
             val arr = root.optJSONArray("statuses")
             applyCachedLongTextArray(arr)
-            return if (arr != null) FeedPage(statusesOf(arr), null) else parsed
+            return if (arr != null) {
+                val items = statusesOf(arr)
+                FeedPage(items, nextLikedCursor(page, null, items.size))
+            } else {
+                parsed.copy(sinceId = nextLikedCursor(page, parsed.sinceId, parsed.items.size))
+            }
         }
         if (session?.loginType == LOGIN_TYPE_CLIENT) {
             val desktop = runCatching { desktopLikedStatuses(uid, cursor) }.getOrNull()
@@ -6415,12 +6436,19 @@ class Repo(private val context: Context, private val store: Store) {
             )
         }.getOrNull()
         val cid = extractLikeTabContainerId(profileRoot) ?: "230869${uid}_-_mix"
-        return container(cid, cursor, force = force)
+        val res = container(
+            cid,
+            sinceId,
+            extra = if (page > 1) mapOf("page" to page.toString()) else emptyMap(),
+            force = force,
+            allowClientChannel = false,
+        )
+        return res.copy(sinceId = nextLikedCursor(page, res.sinceId, res.items.size))
     }
 
     private suspend fun desktopLikedStatuses(uid: String, cursor: String?): FeedPage? {
         val desk = desktopCookieOrNull() ?: return null
-        val page = cursor?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+        val (page, _) = parseLikedCursor(cursor)
         val root = Api.getDesktop(
             Api.url(
                 "https://weibo.com/ajax/statuses/mylike",
@@ -6431,8 +6459,9 @@ class Repo(private val context: Context, private val store: Store) {
         if (root.optInt("ok", 0) != 1) return null
         val list = root.optJSONObject("data")?.optJSONArray("list") ?: JSONArray()
         val items = statusesOf(list)
-        val next = if (items.size >= 15) (page + 1).toString() else null
-        return FeedPage(items, next)
+        // 旧口径「满 15 条才给下一页」会在一页里混有已删/不可见微博被解析
+        // 滤掉时提前断页；改成有内容就续翻、空页终止，与收藏同一口径。
+        return FeedPage(items, nextLikedCursor(page, null, items.size))
     }
 
     /**
@@ -6577,6 +6606,35 @@ internal fun extractLikeTabContainerId(root: JSONObject?): String? {
     }
     return null
 }
+
+/**
+ * 「我赞过的」游标编解码：`页码|since_id`。赞容器按 page 翻页，但客户端
+ * 通道也可能回 since_id，两个都带上、请求时两个都传，服务端认哪个都能
+ * 推进。兼容旧游标：纯小整数是旧桌面端页码，纯长数字是旧 since_id。
+ */
+internal fun parseLikedCursor(cursor: String?): Pair<Int, String?> {
+    val raw = cursor?.trim().orEmpty()
+    if (raw.isEmpty()) return 1 to null
+    if ('|' in raw) {
+        val page = raw.substringBefore('|').toIntOrNull()?.coerceAtLeast(1) ?: 1
+        val since = raw.substringAfter('|').takeIf { it.isNotBlank() && it != "0" }
+        return page to since
+    }
+    val asPage = raw.toIntOrNull()
+    return if (asPage != null && asPage in 1..100_000) {
+        asPage to null
+    } else {
+        1 to raw.takeIf { it != "0" }
+    }
+}
+
+/** 下一页游标：本页有内容就续翻（页码加一），空页返回 null 算到底。 */
+internal fun nextLikedCursor(page: Int, sinceId: String?, itemCount: Int): String? =
+    if (itemCount <= 0) {
+        null
+    } else {
+        "${page.coerceAtLeast(1) + 1}|${sinceId?.takeIf { it.isNotBlank() && it != "0" }.orEmpty()}"
+    }
 
 internal fun parseCloudFavoritesPayload(root: JSONObject, page: Int, pageSize: Int = 20): FeedPage {
     val payload = root.optJSONObject("data") ?: root
