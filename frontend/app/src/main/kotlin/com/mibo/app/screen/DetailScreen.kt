@@ -59,15 +59,15 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -83,6 +83,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
 import com.mibo.app.App
 import com.mibo.app.data.Comment
 import com.mibo.app.data.CommentBadge
@@ -94,34 +96,27 @@ import com.mibo.app.data.Status
 import com.mibo.app.data.StatusMemory
 import com.mibo.app.data.User
 import com.mibo.app.data.VerifiedKind
-import com.mibo.app.data.formatWeiboTime
 import com.mibo.app.data.buildRepostInitialText
+import com.mibo.app.data.formatWeiboTime
 import com.mibo.app.data.stripHtml
-import com.mibo.app.ui.NavState
 import com.mibo.app.ui.AppBarSurface
 import com.mibo.app.ui.LocalBackdrop
 import com.mibo.app.ui.LocalImageOrigins
-import com.mibo.app.ui.listScrollAlpha
-import com.mibo.app.ui.blurEffectsEnabled
-import com.mibo.app.ui.extractResolvablePhotoLinksFromHtml
-import com.mibo.app.ui.imageOrigin
-import com.mibo.app.ui.layerBackdropIf
-import com.mibo.app.ui.PinnedBarDensity
-import com.mibo.app.ui.pinnedHeight
-import com.mibo.app.ui.pageContainerColor
-import com.mibo.app.ui.Route
-import com.mibo.app.ui.TopBarBounds
-import com.mibo.app.ui.reportTopBarBottom
+import com.mibo.app.ui.LocalLiquidBackdrop
+import com.mibo.app.ui.LocalRouteSettled
 import com.mibo.app.ui.MiboIcons
+import com.mibo.app.ui.NavState
+import com.mibo.app.ui.PinnedBarDensity
+import com.mibo.app.ui.Route
+import com.mibo.app.ui.SystemGlassBackground
+import com.mibo.app.ui.TopBarBounds
+import com.mibo.app.ui.blurEffectsEnabled
 import com.mibo.app.ui.components.Avatar
 import com.mibo.app.ui.components.BackIconButton
-import com.mibo.app.ui.components.GlassCircleIconButton
-import com.mibo.app.ui.SystemGlassBackground
-import com.mibo.app.ui.coolBarGlassPanel
-import com.mibo.app.ui.observePress
 import com.mibo.app.ui.components.ComposerBottomSheet
 import com.mibo.app.ui.components.ConfirmDialog
 import com.mibo.app.ui.components.ErrorState
+import com.mibo.app.ui.components.GlassCircleIconButton
 import com.mibo.app.ui.components.LoadingState
 import com.mibo.app.ui.components.LongImageBadge
 import com.mibo.app.ui.components.MemberBadge
@@ -129,25 +124,33 @@ import com.mibo.app.ui.components.StatusCard
 import com.mibo.app.ui.components.WeiboText
 import com.mibo.app.ui.components.fmtCount
 import com.mibo.app.ui.components.navBottomPadding
+import com.mibo.app.ui.coolBarGlassPanel
+import com.mibo.app.ui.extractResolvablePhotoLinksFromHtml
+import com.mibo.app.ui.imageOrigin
 import com.mibo.app.ui.isLongImageAspect
-import com.mibo.app.ui.hyperGlassMaterial
+import com.mibo.app.ui.layerBackdropIf
+import com.mibo.app.ui.listScrollAlpha
+import com.mibo.app.ui.observePress
+import com.mibo.app.ui.pageContainerColor
+import com.mibo.app.ui.pinnedHeight
+import com.mibo.app.ui.reportTopBarBottom
+import java.net.URLEncoder
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.FloatingToolbar
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.ListPopupDefaults
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
-import com.mibo.app.ui.LocalLiquidBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Copy
 import top.yukonga.miuix.kmp.icon.extended.Delete
@@ -162,15 +165,11 @@ import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.LocalDismissState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
-import java.net.URLEncoder
-import kotlin.math.abs
-import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = false) {
     val scope = rememberCoroutineScope()
+    val routeSettled = LocalRouteSettled.current
     // 列表里点进来的那条先顶上：正文、图片、互动数都已经有了，先画出来，接口回来再换。
     var status by remember(id) { mutableStateOf(StatusMemory.find(id)) }
     var detailError by remember(id) { mutableStateOf<String?>(null) }
@@ -197,6 +196,7 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
     var repostsEnd by remember(id) { mutableStateOf(false) }
     var repostError by remember(id) { mutableStateOf<String?>(null) }
     var repostsLoaded by remember(id) { mutableStateOf(false) }
+    var initialCommentsTriggered by remember(id) { mutableStateOf(false) }
     val listState = rememberLazyListState()
     // The bar floats over this list too, so the quoted post inside the card below has to be able to
     // read where the bar ends when a page returns into it.
@@ -290,18 +290,13 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
         nextCommentPage = 1
         commentsEnd = false
         commentError = null
-        // Keep the current rows on screen until the other order arrives; the header shows a
-        // slim progress line only if the wait is long enough to notice.
         scope.launch {
-            // Let a page already on the wire for the old order land and be dropped first.
             while (loadingComments) delay(30)
             try {
                 loadComments(true, force = true)
             } finally {
                 switchingSort = false
             }
-            // The old rows are still on screen, so a failed switch must also put the control back
-            // instead of labelling hot comments as the newest ones.
             val failure = commentError
             if (failure != null && sort == next) {
                 sort = previous
@@ -326,9 +321,7 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
 
     LaunchedEffect(id) {
         detailError = null
-        // 有列表带来的那条时，评论不必等正文回来再发：id/mid 路由里就有，两件事并行。
         val seeded = status
-        if (seeded != null) scope.launch { loadComments(true, force = false) }
         try {
             status = App.repo.detail(id, force = false)
         } catch (t: Throwable) {
@@ -342,13 +335,24 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
                     s.plainText.take(120),
                     s.user?.name.orEmpty(),
                     System.currentTimeMillis(),
-                    // 列表里要按原样还原 emoji 与链接，纯文本留作兜底与裁剪后的短标题。
                     s.textHtml.take(1000),
                 )
             )
         }
-        // 没有列表数据可顶时才等正文：那条路的 id 可能还是 Base62，评论要先拿到数字 id。
-        if (seeded == null) loadComments(true, force = false)
+        // 若动画已落定且此前没种子数据，等正文拿完后补拉评论。
+        if (seeded == null && routeSettled && !initialCommentsTriggered) {
+            initialCommentsTriggered = true
+            loadComments(true, force = false)
+        }
+    }
+
+    // 等页面滑入动画落定后再拉取评论，避免网络返回/列表插入与进场弹簧抢占主线程。
+    LaunchedEffect(id, routeSettled) {
+        if (!routeSettled || initialCommentsTriggered) return@LaunchedEffect
+        val hasId = status != null || id.isNotBlank()
+        if (!hasId) return@LaunchedEffect
+        initialCommentsTriggered = true
+        loadComments(true, force = false)
     }
 
     LaunchedEffect(id, mid) {
@@ -368,7 +372,8 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
         }
     }
 
-    LaunchedEffect(listState, comments.size) {
+    LaunchedEffect(listState, comments.size, routeSettled) {
+        if (!routeSettled) return@LaunchedEffect
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
             .collect { last ->
                 if (!switchingSort && last >= comments.size + 2 &&
@@ -379,7 +384,8 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
             }
     }
 
-    LaunchedEffect(listState, reposts.size, sectionTab) {
+    LaunchedEffect(listState, reposts.size, sectionTab, routeSettled) {
+        if (!routeSettled) return@LaunchedEffect
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
             .collect { last ->
                 if (sectionTab == DetailSectionTab.Reposts &&
@@ -391,12 +397,8 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
     }
 
     val scheme = MiuixTheme.colorScheme
-    // The bar floats over the list the same way it does on the feed: the first card starts below it
-    // and everything scrolled past runs underneath the glass.
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
     val bottomBarHeight = pinnedHeight(DetailToolbarHeight) + navBottomPadding() + 8.dp
-    // Rows dim only when the wait is long enough to show the header progress line; a cached or
-    // quick response swaps the list with no visible flash at all.
     val commentsAlpha by animateFloatAsState(
         targetValue = if (showSwitchProgress) 0.62f else 1f,
         animationSpec = tween(durationMillis = 160),
@@ -413,263 +415,258 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
         ) {
             CompositionLocalProvider(LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null) {
                 LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize().scrollEndHaptic(),
-                contentPadding = PaddingValues(
-                    start = 0.dp,
-                    top = topBarHeight + 8.dp,
-                    end = 0.dp,
-                    bottom = bottomBarHeight + 16.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(0.dp),
-            ) {
-                when {
-                    status != null -> item(key = "status") {
-                        StatusCard(
-                            status = status!!,
-                            onOpen = {},
-                            onDeleted = { nav.pop() },
-                            onUser = { nav.push(Route.Profile(it.id)) },
-                            onImage = { pics, i -> nav.push(Route.Images(pics, i)) },
-                            onVideo = { nav.push(Route.Video(it.url, it.title, it.isLive, it.altUrl, it.oid)) },
-                            onLike = { anchor ->
-                                val s = status ?: return@StatusCard
-                                scope.launch {
-                                    App.toggleStatusLike(s, anchor)?.let { status = it }
-                                }
-                            },
-                            showActions = false,
-                            actionsEnabled = !readOnly,
-                            onOpenQuoted = { quoted ->
-                                nav.push(Route.Detail(quoted.id, quoted.mid, readOnly))
-                            },
-                            foldLongText = false,
-                        )
-                    }
-
-                    detailError != null -> item {
-                        ErrorState(detailError!!) {
-                            scope.launch {
-                                detailError = null
-                                status = runCatching { App.repo.detail(id, force = true) }.getOrNull()
-                            }
-                        }
-                    }
-
-                    else -> item { LoadingState() }
-                }
-
-                if ((status?.editCount ?: 0) > 0) {
-                    item {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("detail_edit_history")
-                                .clickable { nav.push(Route.EditHistory(effectiveMid())) }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                                Icon(
-                                    MiuixIcons.Edit,
-                                    null,
-                                    Modifier.size(16.dp),
-                                    tint = scheme.primary,
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    "已编辑 ${status!!.editCount} 次",
-                                    fontSize = 13.sp,
-                                    color = scheme.onSurface,
-                                )
-                                Text(
-                                    " · 查看编辑记录",
-                                    fontSize = 13.sp,
-                                    color = scheme.primary,
-                                )
-                        }
-                    }
-                }
-
-                item {
-                    Box(Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    start = 16.dp,
-                                    end = 16.dp,
-                                    top = 6.dp,
-                                    bottom = 2.dp,
-                                ),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            // 官方三段：转发 / 评论可切，赞在右端只展示计数。
-                            DetailSectionTabLabel(
-                                text = "转发 ${fmtCount(status?.reposts ?: 0)}",
-                                selected = sectionTab == DetailSectionTab.Reposts,
-                                onClick = {
-                                    sectionTab = DetailSectionTab.Reposts
-                                    if (!repostsLoaded && !loadingReposts) {
-                                        scope.launch { loadReposts(true) }
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().scrollEndHaptic(),
+                    contentPadding = PaddingValues(
+                        start = 0.dp,
+                        top = topBarHeight + 8.dp,
+                        end = 0.dp,
+                        bottom = bottomBarHeight + 16.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                ) {
+                    when {
+                        status != null -> item(key = "status") {
+                            StatusCard(
+                                status = status!!,
+                                onOpen = {},
+                                onDeleted = { nav.pop() },
+                                onUser = { nav.push(Route.Profile(it.id)) },
+                                onImage = { pics, i -> nav.push(Route.Images(pics, i)) },
+                                onVideo = { nav.push(Route.Video(it.url, it.title, it.isLive, it.altUrl, it.oid)) },
+                                onLike = { anchor ->
+                                    val s = status ?: return@StatusCard
+                                    scope.launch {
+                                        App.toggleStatusLike(s, anchor)?.let { status = it }
                                     }
                                 },
-                            )
-                            Spacer(Modifier.width(18.dp))
-                            DetailSectionTabLabel(
-                                text = "评论 ${fmtCount(status?.comments ?: 0)}",
-                                selected = sectionTab == DetailSectionTab.Comments,
-                                onClick = { sectionTab = DetailSectionTab.Comments },
-                            )
-                            Spacer(Modifier.weight(1f))
-                            if (sectionTab == DetailSectionTab.Comments) {
-                                SortSwitch(
-                                    selected = sort,
-                                    onSelect = ::switchSort,
-                                )
-                                Spacer(Modifier.width(12.dp))
-                            }
-                            Text(
-                                text = "赞 ${fmtCount(status?.attitudes ?: 0)}",
-                                fontSize = 13.sp,
-                                color = scheme.onSurfaceSecondary,
+                                showActions = false,
+                                actionsEnabled = !readOnly,
+                                onOpenQuoted = { quoted ->
+                                    nav.push(Route.Detail(quoted.id, quoted.mid, readOnly))
+                                },
+                                foldLongText = false,
                             )
                         }
-                        // A hairline progress bar sits in the header's bottom padding, so a slow
-                        // order switch reads as "refreshing in place" instead of a spinner flash.
-                        SortProgressLine(
-                            visible = showSwitchProgress,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                // Drop into the list's 8dp item gap so the line is not glued to
-                                // the sort control's bottom edge.
-                                .offset(y = 2.dp)
-                                .padding(horizontal = 16.dp)
-                                .fillMaxWidth()
-                                .height(2.dp),
-                        )
-                    }
-                }
 
-                if (sectionTab == DetailSectionTab.Comments) {
-                itemsIndexed(comments, key = { index, comment -> "${comment.id}#$index" }) { index, comment ->
-                  Column {
-                    CommentCard(
-                        comment = comment,
-                        statusId = id,
-                        mid = effectiveMid(),
-                        modifier = Modifier.graphicsLayer { alpha = commentsAlpha },
-                        likeTag = Modifier.testTag("comment_like_$index"),
-                        replyTag = Modifier.testTag("comment_reply_$index"),
-                        readOnly = readOnly,
-                        onOpenDetail = { activeCommentDetail = comment },
-                        onImage = { pics, index -> nav.push(Route.Images(pics, index)) },
-                        onRepost = { repostComment = it },
-                        onReport = { nav.push(Route.Web(commentReportUrl(effectiveMid(), it.id), "投诉")) },
-                        onUser = { nav.push(Route.Profile(it.id)) },
-                        onLike = {
-                            val at = comments.indexOfFirst { it.id == comment.id }
-                            if (at < 0) return@CommentCard
-                            val current = comments[at]
-                            if (App.repo.isCommentLikeInFlight(current.id)) return@CommentCard
-                            scope.launch {
-                                // 改之前重新找一遍位置：列表可能刚刷新过。
-                                if (App.repo.isCommentLikeInFlight(current.id)) return@launch
-                                val now = comments.indexOfFirst { it.id == current.id }
-                                if (now < 0) return@launch
-                                comments[now] = current.copy(
-                                    liked = !current.liked,
-                                    likes = (current.likes + if (current.liked) -1 else 1).coerceAtLeast(0),
-                                )
-                                // Comment likes have their own endpoints; api/attitudes/* is statuses only.
-                                runCatching { App.repo.likeComment(current.id, current.liked) }
-                                    .onFailure {
-                                        val back = comments.indexOfFirst { it.id == current.id }
-                                        if (back >= 0) comments[back] = current
-                                        App.toast(it.message ?: "操作失败")
-                                    }
-                            }
-                        },
-                        onDeleted = { removeTopComment(it) },
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = scheme.dividerLine.copy(alpha = 0.6f),
-                        thickness = 0.6.dp,
-                    )
-                  }
-                }
-
-                item {
-                    when {
-                        // An order switch keeps the old rows visible and reports progress in the
-                        // header, so it must not also drop a spinner under the list.
-                        switchingSort -> Unit
-                        loadingComments -> LoadingState()
-                        commentError != null -> ErrorState(commentError!!) {
-                            scope.launch { loadComments(true, force = true) }
-                        }
-                        commentsEnd -> Text(
-                            "没有更多评论",
-                            fontSize = 12.sp,
-                            color = scheme.onSurfaceSecondary,
-                            modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        )
-                    }
-                }
-                } else {
-                itemsIndexed(reposts, key = { index, repost -> "repost:${repost.id}#$index" }) { index, repost ->
-                  Column {
-                    StatusCard(
-                        status = repost,
-                        onOpen = { nav.push(Route.Detail(repost.id, repost.mid, readOnly)) },
-                        onUser = { nav.push(Route.Profile(it.id)) },
-                        onImage = { pics, i -> nav.push(Route.Images(pics, i)) },
-                        onVideo = { nav.push(Route.Video(it.url, it.title, it.isLive, it.altUrl, it.oid)) },
-                        onLike = { anchor ->
-                            scope.launch {
-                                App.toggleStatusLike(repost, anchor)?.let { updated ->
-                                    val at = reposts.indexOfFirst { it.id == updated.id }
-                                    if (at >= 0) reposts[at] = updated
+                        detailError != null -> item {
+                            ErrorState(detailError!!) {
+                                scope.launch {
+                                    detailError = null
+                                    status = runCatching { App.repo.detail(id, force = true) }.getOrNull()
                                 }
                             }
-                        },
-                        compact = true,
-                        actionsEnabled = !readOnly,
-                        onRepost = { nav.push(Route.Detail(repost.id, repost.mid, readOnly)) },
-                        onComment = { nav.push(Route.Detail(repost.id, repost.mid, readOnly)) },
-                        onOpenQuoted = { quoted ->
-                            nav.push(Route.Detail(quoted.id, quoted.mid, readOnly))
-                        },
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = scheme.dividerLine.copy(alpha = 0.6f),
-                        thickness = 0.6.dp,
-                    )
-                  }
-                }
-                item {
-                    when {
-                        loadingReposts -> LoadingState()
-                        repostError != null -> ErrorState(repostError!!) {
-                            scope.launch { loadReposts(true) }
                         }
-                        repostsLoaded && reposts.isEmpty() -> Text(
-                            "还没有转发",
-                            fontSize = 12.sp,
-                            color = scheme.onSurfaceSecondary,
-                            modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        )
-                        repostsEnd && reposts.isNotEmpty() -> Text(
-                            "没有更多转发",
-                            fontSize = 12.sp,
-                            color = scheme.onSurfaceSecondary,
-                            modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        )
+
+                        else -> item { LoadingState() }
+                    }
+
+                    // 转场滑入期间先只渲染正文头部，等动画落定后再挂载编辑记录、Tab 与评论流，
+                    // 避免首帧同时测量大量评论卡片与排序胶囊导致滑入“顿一下”。
+                    if (routeSettled) {
+                        if ((status?.editCount ?: 0) > 0) {
+                            item {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("detail_edit_history")
+                                        .clickable { nav.push(Route.EditHistory(effectiveMid())) }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        MiuixIcons.Edit,
+                                        null,
+                                        Modifier.size(16.dp),
+                                        tint = scheme.primary,
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        "已编辑 ${status!!.editCount} 次",
+                                        fontSize = 13.sp,
+                                        color = scheme.onSurface,
+                                    )
+                                    Text(
+                                        " · 查看编辑记录",
+                                        fontSize = 13.sp,
+                                        color = scheme.primary,
+                                    )
+                                }
+                            }
+                        }
+
+                        item {
+                            Box(Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            start = 16.dp,
+                                            end = 16.dp,
+                                            top = 6.dp,
+                                            bottom = 2.dp,
+                                        ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    DetailSectionTabLabel(
+                                        text = "转发 ${fmtCount(status?.reposts ?: 0)}",
+                                        selected = sectionTab == DetailSectionTab.Reposts,
+                                        onClick = {
+                                            sectionTab = DetailSectionTab.Reposts
+                                            if (!repostsLoaded && !loadingReposts) {
+                                                scope.launch { loadReposts(true) }
+                                            }
+                                        },
+                                    )
+                                    Spacer(Modifier.width(18.dp))
+                                    DetailSectionTabLabel(
+                                        text = "评论 ${fmtCount(status?.comments ?: 0)}",
+                                        selected = sectionTab == DetailSectionTab.Comments,
+                                        onClick = { sectionTab = DetailSectionTab.Comments },
+                                    )
+                                    Spacer(Modifier.weight(1f))
+                                    if (sectionTab == DetailSectionTab.Comments) {
+                                        SortSwitch(
+                                            selected = sort,
+                                            onSelect = ::switchSort,
+                                        )
+                                        Spacer(Modifier.width(12.dp))
+                                    }
+                                    Text(
+                                        text = "赞 ${fmtCount(status?.attitudes ?: 0)}",
+                                        fontSize = 13.sp,
+                                        color = scheme.onSurfaceSecondary,
+                                    )
+                                }
+                                SortProgressLine(
+                                    visible = showSwitchProgress,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .offset(y = 2.dp)
+                                        .padding(horizontal = 16.dp)
+                                        .fillMaxWidth()
+                                        .height(2.dp),
+                                )
+                            }
+                        }
+
+                        if (sectionTab == DetailSectionTab.Comments) {
+                            itemsIndexed(comments, key = { index, comment -> "${comment.id}#$index" }) { index, comment ->
+                                Column {
+                                    CommentCard(
+                                        comment = comment,
+                                        statusId = id,
+                                        mid = effectiveMid(),
+                                        modifier = Modifier.graphicsLayer { alpha = commentsAlpha },
+                                        likeTag = Modifier.testTag("comment_like_$index"),
+                                        replyTag = Modifier.testTag("comment_reply_$index"),
+                                        readOnly = readOnly,
+                                        onOpenDetail = { activeCommentDetail = comment },
+                                        onImage = { pics, idx -> nav.push(Route.Images(pics, idx)) },
+                                        onRepost = { repostComment = it },
+                                        onReport = { nav.push(Route.Web(commentReportUrl(effectiveMid(), it.id), "投诉")) },
+                                        onUser = { nav.push(Route.Profile(it.id)) },
+                                        onLike = {
+                                            val at = comments.indexOfFirst { it.id == comment.id }
+                                            if (at < 0) return@CommentCard
+                                            val current = comments[at]
+                                            if (App.repo.isCommentLikeInFlight(current.id)) return@CommentCard
+                                            scope.launch {
+                                                if (App.repo.isCommentLikeInFlight(current.id)) return@launch
+                                                val now = comments.indexOfFirst { it.id == current.id }
+                                                if (now < 0) return@launch
+                                                comments[now] = current.copy(
+                                                    liked = !current.liked,
+                                                    likes = (current.likes + if (current.liked) -1 else 1).coerceAtLeast(0),
+                                                )
+                                                runCatching { App.repo.likeComment(current.id, current.liked) }
+                                                    .onFailure {
+                                                        val back = comments.indexOfFirst { it.id == current.id }
+                                                        if (back >= 0) comments[back] = current
+                                                        App.toast(it.message ?: "操作失败")
+                                                    }
+                                            }
+                                        },
+                                        onDeleted = { removeTopComment(it) },
+                                    )
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        color = scheme.dividerLine.copy(alpha = 0.6f),
+                                        thickness = 0.6.dp,
+                                    )
+                                }
+                            }
+
+                            item {
+                                when {
+                                    switchingSort -> Unit
+                                    loadingComments -> LoadingState()
+                                    commentError != null -> ErrorState(commentError!!) {
+                                        scope.launch { loadComments(true, force = true) }
+                                    }
+                                    commentsEnd -> Text(
+                                        "没有更多评论",
+                                        fontSize = 12.sp,
+                                        color = scheme.onSurfaceSecondary,
+                                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                    )
+                                }
+                            }
+                        } else {
+                            itemsIndexed(reposts, key = { index, repost -> "repost:${repost.id}#$index" }) { index, repost ->
+                                Column {
+                                    StatusCard(
+                                        status = repost,
+                                        onOpen = { nav.push(Route.Detail(repost.id, repost.mid, readOnly)) },
+                                        onUser = { nav.push(Route.Profile(it.id)) },
+                                        onImage = { pics, i -> nav.push(Route.Images(pics, i)) },
+                                        onVideo = { nav.push(Route.Video(it.url, it.title, it.isLive, it.altUrl, it.oid)) },
+                                        onLike = { anchor ->
+                                            scope.launch {
+                                                App.toggleStatusLike(repost, anchor)?.let { updated ->
+                                                    val at = reposts.indexOfFirst { it.id == updated.id }
+                                                    if (at >= 0) reposts[at] = updated
+                                                }
+                                            }
+                                        },
+                                        compact = true,
+                                        actionsEnabled = !readOnly,
+                                        onRepost = { nav.push(Route.Detail(repost.id, repost.mid, readOnly)) },
+                                        onComment = { nav.push(Route.Detail(repost.id, repost.mid, readOnly)) },
+                                        onOpenQuoted = { quoted ->
+                                            nav.push(Route.Detail(quoted.id, quoted.mid, readOnly))
+                                        },
+                                    )
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        color = scheme.dividerLine.copy(alpha = 0.6f),
+                                        thickness = 0.6.dp,
+                                    )
+                                }
+                            }
+                            item {
+                                when {
+                                    loadingReposts -> LoadingState()
+                                    repostError != null -> ErrorState(repostError!!) {
+                                        scope.launch { loadReposts(true) }
+                                    }
+                                    repostsLoaded && reposts.isEmpty() -> Text(
+                                        "还没有转发",
+                                        fontSize = 12.sp,
+                                        color = scheme.onSurfaceSecondary,
+                                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                    )
+                                    repostsEnd && reposts.isNotEmpty() -> Text(
+                                        "没有更多转发",
+                                        fontSize = 12.sp,
+                                        color = scheme.onSurfaceSecondary,
+                                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-                }
-            }
             }
         }
 
@@ -678,18 +675,12 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
             LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             PinnedBarDensity {
-                // 玻璃比顶栏往下多画 24dp 做渐隐，而正文卡片只在顶栏下留 8dp：常亮的话静止时卡片顶端
-                // 就被糊住。改成随滚动出现 —— 在顶部时透明，内容滚进顶栏底下 30dp 内淡入；
-                // 模糊关掉时是同一条淡入曲线，只是淡进来的是实色而不是虚化。
                 val density = LocalDensity.current
                 AppBarSurface(
-                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
-,
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
                     containerColor = pageContainerColor(),
                     scrollFraction = { listScrollAlpha(listState, density) },
                     systemGlassLabel = "detail_top_bar",
-                    // 同首页：状态栏模糊，标题行上下无模糊带；
-                    // 状态栏渐变衬底保黑色时钟在深色图上可读。
                     materialStatusBarOnly = true,
                     liquidFullBar = true,
                     statusBarScrim = true,
@@ -721,8 +712,7 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
                 DetailFloatingToolbar(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = navBottomPadding() + 8.dp)
-,
+                        .padding(bottom = navBottomPadding() + 8.dp),
                 ) {
                     DetailFloatingToolbarItem(
                         icon = MiboIcons.Repost,
@@ -807,8 +797,6 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
                     submitText = "转发",
                     allowEmpty = true,
                     draftKey = if (quoting != null) "repost:$id:${quoting.id}" else "repost:$id",
-                    // 转发他人转发或评论时预填 `//@` 链条保留上游转发语，
-                    // 光标落在最前面方便在左侧输入自己的转发语（COBO a15b0a5c）。
                     initialText = initialRepostText,
                     initialCursor = if (initialRepostText.isNotEmpty()) 0 else null,
                     maxLength = maxOf(500, initialRepostText.length + 200),
@@ -868,10 +856,8 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
     }
 }
 
-/** 去掉外框后补在列表 12dp 内边距上的横向留白，合计 16dp，与顶栏按钮外框对齐。 */
 internal val FlatCommentInset = 4.dp
 
-/** 网页版举报入口：`type=2` 是举报评论，`url` 指向它所在的那条微博。 */
 private fun commentReportUrl(mid: String, cid: String): String {
     val target = URLEncoder.encode("/detail/$mid", "UTF-8")
     return "https://service.account.weibo.com/reportspam" +
@@ -880,9 +866,6 @@ private fun commentReportUrl(mid: String, cid: String): String {
 
 private const val PreviewReplies = 1
 
-/**
- * 评论配图渲染入口：优先使用评论自带 `pics`，为空时兜底解析正文里的「评论配图 / 查看图片 / photo.weibo.com」链接并直接出图。
- */
 @Composable
 internal fun CommentInlinePics(
     comment: Comment,
@@ -911,10 +894,6 @@ internal fun CommentInlinePics(
     }
 }
 
-/**
- * 评论配图。放在正文下面、同一个文字列里，所以天然与文字左对齐，而不是与头像对齐。
- * 高度固定，单图按原比例收在 72–200dp；多图一律正方形，跟信息流的九宫格区分开。
- */
 @Composable
 internal fun CommentThumbnails(
     pics: List<Pic>,
@@ -971,7 +950,6 @@ internal fun CommentThumbnails(
     }
 }
 
-/** 评论 ID 后面那串粉丝标识（铁粉 / 钻粉…）：接口给小图时按比例铺开；没给小图但带粉丝气泡时用简洁胶囊兜底。 */
 @Composable
 internal fun CommentBadges(
     badges: List<CommentBadge>,
@@ -1009,7 +987,6 @@ internal fun CommentBadges(
     }
     badges.forEach { badge ->
         Spacer(Modifier.width(3.dp))
-        // AsyncImage 在 Row 里仅限高、不设宽时首帧可能为 0 宽；按图集原比例（110x42≈2.62）预留并在成功回调校准。
         var ratio by remember(badge.pic) { mutableFloatStateOf(2.62f) }
         AsyncImage(
             model = badge.pic,
@@ -1029,7 +1006,6 @@ internal fun CommentBadges(
     }
 }
 
-/** 评论原生粉丝小图已带皇冠与 VIP 等级数字时，不再重复叠一颗独立的 VIP/SVIP/VVIP 胶囊。 */
 internal fun shouldShowCommentMemberBadge(
     membership: Membership,
     badges: List<CommentBadge>,
@@ -1053,7 +1029,6 @@ internal fun CommentHeaderBadges(
     }
 }
 
-/** 评论三点菜单的一项。只读流里「转发」「回复」照常列出，只是点不动，和评论上那两个胶囊一致。 */
 private data class CommentMenuEntry(
     val label: String,
     val icon: ImageVector,
@@ -1061,13 +1036,6 @@ private data class CommentMenuEntry(
     val action: () -> Unit,
 )
 
-/**
- * 评论 ID 那一行右端的三点菜单：复制、转发、投诉、回复，跟官方客户端长按评论给的四项一致。
- * 只读流（本地关注、纯本地模式）没有账号可写，「转发」「回复」变灰不可点，复制和投诉照常。
- * 评论是当前账号自己发的时末尾多一项「删除」（与微博卡片删自己的微博同一判断口径）：
- * 先弹确认框，确认后调 [com.mibo.app.data.Repo.deleteComment]，成功才回调 [onDeleted]
- * 让宿主把这条从本地列表摘掉并修正计数；失败只透传服务端提示，列表不动。
- */
 @Composable
 internal fun CommentMoreButton(
     comment: Comment,
@@ -1193,7 +1161,8 @@ internal fun CommentMoreButton(
 }
 
 @Composable
-private fun CommentCard(    comment: Comment,
+private fun CommentCard(
+    comment: Comment,
     statusId: String,
     mid: String,
     modifier: Modifier = Modifier,
@@ -1206,17 +1175,14 @@ private fun CommentCard(    comment: Comment,
     onReport: (Comment) -> Unit,
     onUser: (User) -> Unit = {},
     onLike: () -> Unit,
-    /** 顶层评论本体被删除成功后回调宿主（正文页列表摘除 + 微博评论数 -1）。 */
     onDeleted: (Comment) -> Unit = {},
 ) {
     val scheme = MiuixTheme.colorScheme
-    // 楼中楼、引用回复这些嵌套块的底色：平铺后用卡片白，不然看不出还是一个独立的块。
     val nestedTone = scheme.surfaceContainer
     val scope = rememberCoroutineScope()
     val replies = remember(comment.id) {
         mutableStateListOf<Comment>().apply { addAll(comment.replies) }
     }
-    // 内嵌预览与展开的楼中楼同样要剔除服务端串进回复 pics 的楼主图（与评论详情页共用同一过滤）。
     val rootPicFileNames = rememberRootPicFileNames(comment)
     var replyTotal by remember(comment.id) {
         mutableStateOf(maxOf(comment.replyCount, comment.replies.size))
@@ -1226,8 +1192,6 @@ private fun CommentCard(    comment: Comment,
     var cursor by remember(comment.id) { mutableStateOf<String?>(null) }
     var cursorType by remember(comment.id) { mutableStateOf(0) }
     var repliesDone by remember(comment.id) { mutableStateOf(false) }
-    // The comment or nested reply being answered; it owns the dialog so a finished reply can
-    // reload this thread instead of the whole comment list.
     var replyTarget by remember(comment.id) { mutableStateOf<Comment?>(null) }
 
     fun loadMoreReplies() {
@@ -1241,8 +1205,6 @@ private fun CommentCard(    comment: Comment,
                     page.items.forEach { if (known.add(it.id)) replies.add(it) }
                     cursor = page.maxId
                     cursorType = page.maxIdType
-                    // `max_id` 0 means the thread is exhausted; a page that adds nothing means the
-                    // same, and stops a looping "load more" when the count and reality disagree.
                     if (page.items.isEmpty() || replies.size == before ||
                         page.maxId.isBlank() || page.maxId == "0"
                     ) {
@@ -1262,7 +1224,6 @@ private fun CommentCard(    comment: Comment,
         if (at >= 0) replies[at] = reply else replies.add(0, reply)
     }
 
-    /** 楼中楼回复删除成功：从本地列表摘除并把总数减一（与 showNewReply 的 +1 对称）。 */
     fun deleteReply(reply: Comment) {
         val at = replies.indexOfFirst { it.id == reply.id }
         if (at >= 0) replies.removeAt(at)
@@ -1275,7 +1236,6 @@ private fun CommentCard(    comment: Comment,
         val current = replies[at]
         if (App.repo.isCommentLikeInFlight(current.id)) return
         scope.launch {
-            // 同上：改之前重新找一遍位置，列表可能刚刷新过。
             if (App.repo.isCommentLikeInFlight(current.id)) return@launch
             val now = replies.indexOfFirst { it.id == current.id }
             if (now < 0) return@launch
@@ -1292,8 +1252,6 @@ private fun CommentCard(    comment: Comment,
         }
     }
 
-    // 评论的时间与回复/点赞：有外框时压在卡片底部；拆掉外框时贴到正文下面，
-    // 免得被中间的楼中楼块隔开、看着像不属于这条评论。
     val actions: @Composable () -> Unit = {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1359,7 +1317,6 @@ private fun CommentCard(    comment: Comment,
                         Text(
                             comment.user?.name.orEmpty(),
                             fontSize = 15.sp,
-                            // 跟楼中楼的 ID 同一档灰：评论正文才是主内容，ID 往后退一格。
                             color = scheme.onSurfaceSecondary,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -1391,8 +1348,6 @@ private fun CommentCard(    comment: Comment,
                 CommentInlinePics(comment, 96.dp, onImage)
                 comment.reply?.let { reply ->
                     Spacer(Modifier.height(6.dp))
-                    // The quoted reply is the page tone inside a card, so the app keeps exactly one
-                    // background colour and one card colour instead of inventing a third grey.
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1510,28 +1465,20 @@ private fun CommentCard(    comment: Comment,
     }
 }
 
-/** 「全文」尾链：评论就地补拉时先摘掉，免得渲染成跳网页登录页的死链（与帖子侧同口径）。 */
 private val CommentTrailingFullTextLinkRegex = Regex(
-    "<a\\b[^>]*>[\\s\\u200B\\uFEFF]*全文[\\s\\u200B\\uFEFF]*</a>[\\s\\u200B\\uFEFF]*$",
+    "<a\b[^>]*>[\s\u200B\uFEFF]*全文[\s\u200B\uFEFF]*</a>[\s\u200B\uFEFF]*$",
     RegexOption.IGNORE_CASE,
 )
 
 private fun stripCommentTrailingFullTextLink(html: String): String {
     if (!CommentTrailingFullTextLinkRegex.containsMatchIn(html)) return html
-    // 入口前面的截断省略号一并摘掉：WeiboText 追加「全文」入口时自己会补一个 "…"。
     return html.replace(CommentTrailingFullTextLinkRegex, "")
-        .trimEnd { it == ' ' || it == '\u200B' || it == '\uFEFF' || it == '\n' }
+        .trimEnd { it == ' ' || it == '​' || it == '﻿' || it == '
+' }
         .removeSuffix("...")
         .removeSuffix("…")
 }
 
-/**
- * 评论正文（CommentCard / ReplyRow / 评论详情页根评论共用）。普通评论与改前完全一致，
- * 直接渲染 textHtml；截断长评论（[Comment.longTextPending]）先摘掉尾部「全文」死链，
- * 改走 WeiboText 的尾部入口：点「全文」按 fullTextAnchorId 就地补拉（Repo.fetchCommentFullText），
- * 拉到就换上全文、入口随之消失，拉不到保持截断版并提示、可再点重试。
- * 展开状态按评论 id 记忆，与帖子侧 FoldableWeiboText 的口径一致。
- */
 @Composable
 internal fun CommentBodyText(
     comment: Comment,
@@ -1578,15 +1525,12 @@ internal fun ReplyRow(
     onLike: () -> Unit,
     onReply: () -> Unit,
     enabled: Boolean = true,
-    /** 楼中楼收起、只做预览时不渲染「回复」「点赞」两个按钮。 */
     showActions: Boolean = true,
-    /** 评论详情页中的楼中楼回复传 `false`，与主评论采用完全一致的字号、头像与按钮尺寸。 */
     compact: Boolean = true,
     onImage: (List<Pic>, Int) -> Unit = { _, _ -> },
     onRepost: (Comment) -> Unit = {},
     onReport: (Comment) -> Unit = {},
     onUser: (User) -> Unit = {},
-    /** 这条回复被删除成功后回调宿主摘除本地行并修正计数。 */
     onDeleted: (Comment) -> Unit = {},
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -1686,7 +1630,6 @@ internal fun ReplyRow(
     }
 }
 
-/** 评论 / 楼中楼右侧的「回复」与「点赞」动作组：统一纯图标无底框，点赞数为 0 时仅保留心形图标。 */
 @Composable
 internal fun CommentActionButtons(
     likes: Int,
@@ -1771,7 +1714,6 @@ private fun SortSwitch(
     )
 }
 
-/** 微博正文 / 楼中楼详情共用的紧凑分段排序胶囊：点击或横向拖动切换，带弹性滑块与文字渐变。 */
 @Composable
 internal fun <T> CompactSortSwitch(
     entries: List<Pair<String, T>>,
@@ -1785,8 +1727,6 @@ internal fun <T> CompactSortSwitch(
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val labelStyle = remember { TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium) }
-    // Both labels are measured at the heavier weight so the pill never clips a label as the
-    // selected side swaps in, and so the control grows with the user's font scale.
     val labelSize = remember(entries, measurer, labelStyle) {
         val sizes = entries.map { measurer.measure(it.first, labelStyle).size }
         sizes.maxOf { it.width } to sizes.maxOf { it.height }
@@ -1928,16 +1868,10 @@ private fun SortProgressLine(visible: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** 详情页底部胶囊高度（原 COUI BottomFloatingToolbarDefaults.MenuViewHeight 的近似值）。 */
 private val DetailToolbarHeight = 56.dp
 private val DetailToolbarItemHeight = 48.dp
 private val DetailToolbarItemMinWidth = 56.dp
 
-/**
- * 详情页底部四按钮悬浮胶囊：与主页底栏同一套柔光玻璃——模糊开启且有 backdrop 时，
- * 胶囊下方垫一层同形 glassPanel（材质、描边、透明度全跟主页一致，透明度跟随设置里的
- * 顶/底栏透明度滑杆），[FloatingToolbar] 只承载内容。模糊关掉时是实色胶囊 + 默认阴影。
- */
 @Composable
 private fun DetailFloatingToolbar(
     modifier: Modifier = Modifier,
@@ -1948,8 +1882,6 @@ private fun DetailFloatingToolbar(
     val blur = blurEffectsEnabled()
     val glassActive = blur && backdrop != null
     val isDark = scheme.background.luminance() < 0.5f
-    // 与主页底栏同步：系统玻璃开走系统玻璃，液态开走折射面板（coolBarGlassPanel
-    // 内部分流，折射率滑杆生效），高透开走 Miuix 玻璃；按压整条胀大同主页。
     var pressed by remember { mutableStateOf(false) }
     val pressProgress by animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
@@ -2061,7 +1993,6 @@ private fun DetailFloatingToolbarItem(
     }
 }
 
-/** 详情页互动区 tab：转发 / 评论（赞无列表接口，只在 tab 行右端展示计数）。 */
 private enum class DetailSectionTab { Reposts, Comments }
 
 @Composable
