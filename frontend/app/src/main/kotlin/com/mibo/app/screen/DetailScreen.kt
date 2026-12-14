@@ -1466,15 +1466,14 @@ private fun CommentCard(
 }
 
 private val CommentTrailingFullTextLinkRegex = Regex(
-    "<a\b[^>]*>[\s\u200B\uFEFF]*全文[\s\u200B\uFEFF]*</a>[\s\u200B\uFEFF]*$",
+    "<a\\b[^>]*>[\\s\\u200B\\uFEFF]*全文[\\s\\u200B\\uFEFF]*</a>[\\s\\u200B\\uFEFF]*$",
     RegexOption.IGNORE_CASE,
 )
 
 private fun stripCommentTrailingFullTextLink(html: String): String {
     if (!CommentTrailingFullTextLinkRegex.containsMatchIn(html)) return html
     return html.replace(CommentTrailingFullTextLinkRegex, "")
-        .trimEnd { it == ' ' || it == '​' || it == '﻿' || it == '
-' }
+        .trimEnd { it == ' ' || it == '\u200B' || it == '\uFEFF' || it == '\n' }
         .removeSuffix("...")
         .removeSuffix("…")
 }
