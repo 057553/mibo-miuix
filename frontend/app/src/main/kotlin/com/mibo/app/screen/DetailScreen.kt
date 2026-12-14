@@ -138,6 +138,8 @@ import java.net.URLEncoder
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.DropdownImpl
@@ -197,6 +199,12 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
     var repostError by remember(id) { mutableStateOf<String?>(null) }
     var repostsLoaded by remember(id) { mutableStateOf(false) }
     var initialCommentsTriggered by remember(id) { mutableStateOf(false) }
+    // 评论首屏预取：进详情立刻与正文并行发请求（不等滑入动画落定），结果先攥在
+    // Deferred 里，落定后 loadComments 直接 await 套用——网络耗时与进场动画重叠，
+    // 列表插入仍在落定后，不与弹簧抢主线程。
+    var prefetchedComments by remember(id) {
+        mutableStateOf<Deferred<Result<com.mibo.app.data.CommentPage>>?>(null)
+    }
     val listState = rememberLazyListState()
     // The bar floats over this list too, so the quoted post inside the card below has to be able to
     // read where the bar ends when a page returns into it.
@@ -224,15 +232,26 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
         commentError = null
         val requestedSort = sort
         try {
-            val page = App.repo.comments(
-                id = effectiveId(),
-                mid = effectiveMid(),
-                sort = requestedSort,
-                maxId = if (reset) null else maxId,
-                maxIdType = if (reset) 0 else maxIdType,
-                page = if (reset) 1 else nextCommentPage,
-                force = force,
-            )
+            // 首屏优先吃进场时并行预取的结果（仅热门首屏、非强制刷新）；预取失败
+            // 不吞错，直接抛给下面的统一错误态，与现拉一致。
+            val prefetched = if (reset && !force && requestedSort == CommentSort.Hot) {
+                prefetchedComments.also { prefetchedComments = null }
+            } else {
+                null
+            }
+            val page = if (prefetched != null) {
+                prefetched.await().getOrThrow()
+            } else {
+                App.repo.comments(
+                    id = effectiveId(),
+                    mid = effectiveMid(),
+                    sort = requestedSort,
+                    maxId = if (reset) null else maxId,
+                    maxIdType = if (reset) 0 else maxIdType,
+                    page = if (reset) 1 else nextCommentPage,
+                    force = force,
+                )
+            }
             // Another order took over while this page was on the wire; its rows are not ours.
             if (sort != requestedSort) return
             if (reset) comments.clear()
@@ -278,6 +297,9 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
 
     fun switchSort(next: CommentSort) {
         if (sort == next) return
+        // 排序已变，进场预取的热门首屏作废，免得之后被误吃。
+        prefetchedComments?.cancel()
+        prefetchedComments = null
         val previous = sort
         val previousMaxId = maxId
         val previousMaxIdType = maxIdType
@@ -322,6 +344,32 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
     LaunchedEffect(id) {
         detailError = null
         val seeded = status
+        // 评论首屏与正文并行预取：种子在手（列表点入）或 id 本身是数字 id 时
+        // 目标 id 已确定，不必等正文接口回来、更不必等滑入落定才发请求。
+        // Base62 短链无种子时 id 还不是规范数字 id，保持旧路（正文回来再拉）。
+        if (prefetchedComments == null && (seeded != null || id.all { it.isDigit() })) {
+            val targetId = seeded?.id?.takeIf { it.isNotBlank() } ?: id
+            val targetMid = seeded?.mid?.takeIf { it.isNotBlank() } ?: mid
+            prefetchedComments = scope.async {
+                try {
+                    Result.success(
+                        App.repo.comments(
+                            id = targetId,
+                            mid = targetMid,
+                            sort = CommentSort.Hot,
+                            maxId = null,
+                            maxIdType = 0,
+                            page = 1,
+                            force = false,
+                        )
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    Result.failure(t)
+                }
+            }
+        }
         try {
             status = App.repo.detail(id, force = false)
         } catch (t: Throwable) {
@@ -376,7 +424,10 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
         if (!routeSettled) return@LaunchedEffect
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
             .collect { last ->
-                if (!switchingSort && last >= comments.size + 2 &&
+                // 提前约 6 条触发下一页（列表头有正文/tab 两项，size+2 约等于
+                // 末条已可见才拉，必然等一轮网络）；短列表不提前到首屏就连环拉。
+                val triggerAt = minOf(comments.size + 2, maxOf(comments.size - 4, 8))
+                if (!switchingSort && last >= triggerAt &&
                     comments.isNotEmpty() && !commentsEnd
                 ) {
                     loadComments(false, force = false)
@@ -388,8 +439,9 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
         if (!routeSettled) return@LaunchedEffect
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
             .collect { last ->
+                val triggerAt = minOf(reposts.size + 2, maxOf(reposts.size - 4, 8))
                 if (sectionTab == DetailSectionTab.Reposts &&
-                    last >= reposts.size + 2 && reposts.isNotEmpty() && !repostsEnd
+                    last >= triggerAt && reposts.isNotEmpty() && !repostsEnd
                 ) {
                     loadReposts(false)
                 }
