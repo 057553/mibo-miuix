@@ -1,8 +1,12 @@
 package com.mibo.app.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -14,10 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import com.mibo.app.App
 import com.mibo.app.data.NotificationTab
 import com.mibo.app.data.Pic
@@ -33,25 +33,14 @@ const val RouteSlideMillis = 320
 const val RouteParallaxDivisor = 4f
 
 /**
- * The one motion of every pushed page, detail included: a critically damped spring
- * read forwards on the way in and backwards on the way out. Damping 1.0 means no
- * overshoot past either edge, and stiffness 280 puts the visible travel in the
- * 320-400ms range, fast off the tap and decelerating into place. One spring both
- * ways is what lets a predictive-back release hand its finger velocity straight
- * to the settle, whichever way the page ends up going, with no seam.
+ * Critically damped spring (dampingRatio = 1f, stiffness = 380f) for pushed pages:
+ * responsive entry/exit without overshoot and smooth velocity handoff from predictive back.
  */
 val RouteSlideSpring: AnimationSpec<Float> =
-    spring(dampingRatio = 1f, stiffness = 280f, visibilityThreshold = 0.001f)
+    spring(dampingRatio = 1f, stiffness = 380f, visibilityThreshold = 0.0005f)
 
 /** Kept name for the image viewer's exit, which shares the house spring. */
 val ExpandRevealSpring: AnimationSpec<Float> = RouteSlideSpring
-
-/**
- * Progress at which a slide exit releases the entry: the page is within a few
- * pixels of fully off-screen, so removal cannot step, and the spring's long
- * critically damped tail does not hold input hostage.
- */
-private const val SlideExitLandedProgress = 0.004f
 
 /**
  * Image-viewer exit threshold, read against the viewer's own shrink in openFrame
@@ -82,6 +71,9 @@ class RouteTransition(
 
 val LocalRouteTransition = staticCompositionLocalOf<RouteTransition?> { null }
 internal val LocalCurrentNavEntry = staticCompositionLocalOf<NavEntry?> { null }
+
+/** Whether the current route has finished its initial entrance transition. */
+val LocalRouteSettled = staticCompositionLocalOf { true }
 
 @Composable
 internal fun rememberIsTopRoute(nav: NavState): Boolean {
@@ -153,6 +145,7 @@ class NavEntry(
     val progress = Animatable(initialProgress)
     val offset = Animatable(Offset.Zero, Offset.VectorConverter)
     var exiting by mutableStateOf(false)
+    var hasSettled by mutableStateOf(initialProgress >= 1f)
 
     /** True while a back gesture is pulling this entry away, before it is actually popped. */
     var previewing by mutableStateOf(false)
@@ -231,8 +224,6 @@ class NavState {
 
     fun push(route: Route) {
         navigationVersion++
-        // Tapping another post while a detail sits in the pane swaps the pane's page. Stacking it
-        // would cover the split with a third full-screen page the user never asked for.
         val pane = paneEntry
         if (pane != null && route is Route.Detail) {
             pane.exiting = true
@@ -240,8 +231,6 @@ class NavState {
             stack.add(NavEntry(route, initialProgress = 1f))
             return
         }
-        // A page hosted in the pane is already on screen beside the list, so it arrives settled
-        // instead of sliding in over the list.
         val opensInPane = wide && route is Route.Detail && stack.size == 1 &&
             stack[0].route is Route.Main
         val entry = NavEntry(route, initialProgress = if (opensInPane) 1f else 0f)
@@ -250,14 +239,14 @@ class NavState {
         val scope = host ?: return
         scope.launch {
             withFrameNanos { }
-            // The frame yield may race with back, reset, or another page opening. A back
-            // gesture already pulling the page owns its progress; starting the enter
-            // spring would fight the finger.
             if (stack.lastOrNull() !== entry || entry.exiting || entry.previewing) return@launch
             if (entry.growsFromImage) {
                 entry.progress.animateTo(1f, tween(ImageZoomMillis, easing = ExpandEasing))
             } else {
                 entry.progress.animateTo(1f, RouteSlideSpring)
+            }
+            if (!entry.exiting && stack.lastOrNull() === entry) {
+                entry.hasSettled = true
             }
         }
     }
@@ -282,7 +271,6 @@ class NavState {
             entry.previewReturnJob = null
         }
         navigationVersion++
-        // A pane page never covered the list, so it hands the window back at once.
         if (entry === paneEntry) {
             entry.exiting = true
             stack.remove(entry)
@@ -299,10 +287,6 @@ class NavState {
             coroutineScope {
                 if (entry.growsFromImage) {
                     launch {
-                        // The exit runs on the house spring, not the entrance's tween:
-                        // the tween starts at zero velocity whatever speed the page
-                        // already has, so a release mid-gesture braked to a standstill
-                        // and re-accelerated. The spring takes the gesture's speed.
                         entry.progress.animateTo(
                             targetValue = 0f,
                             animationSpec = ExpandRevealSpring,
@@ -318,21 +302,12 @@ class NavState {
                         entry.offset.stop()
                     }
                 } else {
-                    // The same spring as the entrance, read backwards, fed the
-                    // gesture's release velocity so the page never catches.
                     launch {
                         entry.progress.animateTo(
                             targetValue = 0f,
                             animationSpec = RouteSlideSpring,
                             initialVelocity = initialProgressVelocity,
                         )
-                    }
-                    launch {
-                        withFrameNanos { }
-                        while (entry.progress.value > SlideExitLandedProgress) {
-                            withFrameNanos { }
-                        }
-                        entry.progress.stop()
                     }
                 }
                 if (hasFlingOffset) {
