@@ -690,7 +690,7 @@ private fun RouteLayer(
                 // that steps back rather than a frame sliding over a frozen screen.
                 // Reading the top progress here keeps it in the layer, no recomposition.
                 val cover = topProgress().coerceIn(0f, 1f)
-                val scale = 1f - 0.04f * cover
+                val scale = 1f - 0.03f * cover
                 scaleX = scale
                 scaleY = scale
             }
@@ -701,7 +701,7 @@ private fun RouteLayer(
                 // page's own content; the morph frame above it stays at full brightness.
                 Modifier.drawWithContent {
                     drawContent()
-                    drawRect(Color.Black, alpha = 0.18f * topProgress().coerceIn(0f, 1f))
+                    drawRect(Color.Black, alpha = 0.08f * topProgress().coerceIn(0f, 1f))
                 }
             } else {
                 Modifier
@@ -736,22 +736,25 @@ private fun RouteLayer(
 }
 
 /**
- * The detail morph: the tapped card itself becomes the page. One frame travels from
- * the card's rect to the full screen on both axes (see morphRect), its corner radius
- * shrinking from the card's to zero, while the list underneath scales back and dims
- * (see RouteLayer). Inside the frame two faces crossfade (see morphCrossfade), and
- * both faces occupy the frame itself: the frozen card snapshot is scaled from the
- * card's size to the frame's, and the page — laid out at its final size from the first
- * frame, never relaid out mid-flight — is scaled and translated by a graphics layer
- * so its full-screen rect lands exactly on the frame. The page therefore grows and
- * shrinks with the card instead of standing at full size behind a travelling clip
- * window, which is what put two copies of the post's text on screen at once: the
- * snapshot stretching at the side, the page's own text already at final size over the
- * list. The page is not drawn at all before the fade starts; during the fade the
- * snapshot covers the same rect the page is appearing in, which also masks the page's
- * non-uniform scale while it is furthest from its settled shape. The way back is the
- * same morph in reverse, the same transform driven by the same progress, landing the
- * snapshot on the card it came from.
+ * The detail morph: the tapped card itself becomes the page, without anything being
+ * stretched. One frame travels from the card's rect to the full screen (see
+ * morphRect) as a clip window with the card's corner radius shrinking to zero, while
+ * the list underneath steps back a little (see RouteLayer). Inside the frame the two
+ * faces, the frozen card snapshot and the page laid out at its final size, share one
+ * uniform scale taken from the frame's width alone: a card is nearly screen-wide, so
+ * that scale stays within a few percent of 1 for the whole flight, text keeps its
+ * size and shape, and the frame's growing height merely reveals more of each face
+ * below, the way a card opening up would. The previous morph scaled each axis to the
+ * frame separately, which dragged the page's text out vertically from a third of its
+ * height and squeezed it back on return: the squash, and half the flash. The faces
+ * dissolve late (see morphCrossfade) over an opaque fill of the page tone that
+ * covers the whole frame, so the stretch of frame below the snapshot is page surface
+ * rather than the list showing through, and the frame's tone never dips mid-handover.
+ * The way back is the identical transform read in reverse: the page dissolves back
+ * into the snapshot while the frame is still large, then the snapshot, still at the
+ * card's own scale, rides the frame down onto the card it came from. The glass bars
+ * are part of the page face, so they dissolve in with it near final scale instead of
+ * sampling their backdrop through a moving transform.
  */
 @Composable
 private fun ExpandLayer(
@@ -771,19 +774,12 @@ private fun ExpandLayer(
     val surface = pageContainerColor()
     val cardRadiusPx = with(LocalDensity.current) { origin.cornerRadius.toPx() }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .drawBehind {
-                // Only while the page grows over the one it came from. On the way out the
-                // page underneath is exactly what the user is returning to, and dimming it
-                // made the morph land on a brighter screen than the one the gesture showed.
-                // The covered page's own retreat dimming (RouteLayer) still runs both ways.
-                if (!exiting) {
-                    drawRect(Color.Black, alpha = 0.3f * progress().coerceIn(0f, 1f))
-                }
-            }
-    ) {
+    // No dimming of its own here. There used to be an enter-only black wash over the
+    // list that vanished the frame the exit began, so the return started with the
+    // whole screen jumping brighter: half of the abruptness. The covered page's own
+    // retreat (RouteLayer) dims gently and symmetrically in both directions, and
+    // that is the only darkening the morph needs.
+    Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -822,6 +818,15 @@ private fun ExpandLayer(
                         return@drawWithContent
                     }
                     val fade = morphCrossfade(p)
+                    if (fade < 1f) {
+                        // The frame's own surface, under both faces. The snapshot only
+                        // covers the frame's top stretch once the frame outgrows the
+                        // card, and the page face is still dissolving in; without this
+                        // fill the rest of the frame showed the dimmed list through it,
+                        // then snapped to page tone when the page arrived.
+                        val frame = morphRect(bounds, size.width, size.height, p, offset())
+                        drawRect(surface, topLeft = frame.topLeft, size = frame.size)
+                    }
                     if (fade > 0f) {
                         // The page's half of the crossfade, composited at its alpha over
                         // the frame's surface tone; the snapshot fades out over it below.
@@ -836,21 +841,20 @@ private fun ExpandLayer(
                         }
                     }
                     if (fade < 1f) {
-                        // The snapshot, scaled from the card's size to the frame's so it
-                        // grows and shrinks with the morph instead of sitting at card
-                        // size inside a travelling window. It lands on the same rect
-                        // the page's layer transform puts the page on, so the two faces
-                        // crossfade in place. Drawn over the page while it fades in;
-                        // the two alphas are complements, so the frame's tone never
-                        // dips and the list cannot show through the handover.
+                        // The snapshot at the frame's uniform width scale, the same
+                        // geometry the page face uses: it widens by the few percent
+                        // between card width and screen width and keeps its height,
+                        // so its text never stretches. At p = 0 the scale is exactly
+                        // 1 and the frame is the card, which is what makes the landing
+                        // seamless: the snapshot and the card underneath are the same
+                        // pixels in the same place. Drawn over the page while it
+                        // dissolves in; the two alphas are complements over the surface
+                        // fill, so the frame's tone never dips.
                         val frame = morphRect(bounds, size.width, size.height, p, offset())
+                        val snapshotScale = frame.width / bounds.width
                         withTransform({
                             translate(frame.left, frame.top)
-                            scale(
-                                frame.width / bounds.width,
-                                frame.height / bounds.height,
-                                Offset.Zero,
-                            )
+                            scale(snapshotScale, snapshotScale, Offset.Zero)
                         }) {
                             // The card's surface is a translucent tint that the snapshot
                             // carries without a base; filling the page tone behind it
@@ -872,17 +876,19 @@ private fun ExpandLayer(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        // The page rides the frame: scaled from its full-screen layout
-                        // rect onto the frame rect, origin at the top-left so the
-                        // translation is simply the frame's corner, and the whole page
-                        // (glass bars included) grows and shrinks as one object with
-                        // the card. The drag offset is already inside the frame (see
-                        // morphRect), so it is counted once here and nowhere else.
-                        // Reading progress and offset in the layer block keeps the
-                        // morph off the composition, same as the clip above. Settled,
-                        // and when the card is off screen and the page only fades, the
-                        // transform is identity, reset in full every pass so no scale
-                        // from an earlier frame can linger.
+                        // The page rides the frame at one uniform scale, the frame's
+                        // width over the screen's, origin at the top-left so the
+                        // translation is simply the frame's corner. Height is never
+                        // scaled: the page keeps its aspect and the frame's clip
+                        // reveals it downward as the frame grows, instead of the old
+                        // per-axis scale that squashed the whole page into the card's
+                        // height and stretched it back out. The drag offset is already
+                        // inside the frame (see morphRect), so it is counted once here
+                        // and nowhere else. Reading progress and offset in the layer
+                        // block keeps the morph off the composition, same as the clip
+                        // above. Settled, and when the card is off screen and the page
+                        // only fades, the transform is identity, reset in full every
+                        // pass so no scale from an earlier frame can linger.
                         transformOrigin = TransformOrigin(0f, 0f)
                         val p = progress()
                         val anchor = visibleAnchor(
@@ -899,8 +905,9 @@ private fun ExpandLayer(
                             val frame = morphRect(
                                 bounds, size.width.toFloat(), size.height.toFloat(), p, offset(),
                             )
-                            scaleX = (frame.width / size.width).coerceAtLeast(0f)
-                            scaleY = (frame.height / size.height).coerceAtLeast(0f)
+                            val uniform = (frame.width / size.width).coerceAtLeast(0f)
+                            scaleX = uniform
+                            scaleY = uniform
                             translationX = frame.left
                             translationY = frame.top
                         }

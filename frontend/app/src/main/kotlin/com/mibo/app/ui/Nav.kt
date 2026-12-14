@@ -60,12 +60,16 @@ val ExpandRevealSpring: AnimationSpec<Float> =
 
 /**
  * Progress threshold at which a card-page exit releases the entry from the stack.
- * Well below the crossfade interval (see morphCrossfade), so removal happens while
- * the frozen snapshot alone holds the frame, back on the card at the card's own size:
- * the snapshot and the card underneath are the same pixels in the same place, and the
- * entry need not hold input until the spring settles at its 0.001 threshold.
+ * Kept very low on purpose: the frame's top edge sits at card.top * (1 - p), so
+ * releasing at p = 0.04 with the card low on screen removed the entry while the
+ * snapshot still floated some sixty pixels above its card, and the card snapped the
+ * rest of the way in one frame, the abrupt end of every return. At 0.006 the frame
+ * is within a few pixels of the card on every edge, the snapshot alone holds it
+ * (well below the crossfade interval, see morphCrossfade), and removal swaps it for
+ * the identical card underneath without a visible step. The spring's tail between
+ * the two thresholds is short; holding input for it is cheaper than the jump.
  */
-private const val ExpandExitLandedProgress = 0.04f
+private const val ExpandExitLandedProgress = 0.006f
 
 /**
  * Image-viewer exit threshold, read against the viewer's own shrink in openFrame
@@ -528,7 +532,12 @@ class NavState {
                         // Wait one frame so animateTo has started before checking the
                         // visual landing threshold; stop both animatables at that point.
                         withFrameNanos { }
-                        while (entry.progress.value > ExpandExitLandedProgress) {
+                        // Landing means both animatables are home. Stopping while a
+                        // fling offset still held the frame away from the card removed
+                        // the entry mid-offset and the card jumped back by that much.
+                        while (entry.progress.value > ExpandExitLandedProgress ||
+                            entry.offset.value.getDistance() > 2f
+                        ) {
                             withFrameNanos { }
                         }
                         entry.progress.stop()

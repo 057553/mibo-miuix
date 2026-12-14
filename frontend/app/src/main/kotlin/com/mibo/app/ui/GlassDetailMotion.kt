@@ -12,30 +12,33 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * The detail morph's two springs. Entering is the livelier of the pair — damping 0.85
- * lets the frame overshoot the screen edges by a hair before settling, which is what
- * makes the card read as one object growing rather than a window being resized. The
- * way back is calmer (0.9, stiffer) so the page lands on its card without bouncing
- * past it. Detail only; the image viewer's timing and springs are untouched.
+ * The detail morph's one spring, read in both directions. Entering and leaving are the
+ * same physical motion played forwards and backwards, so they share one curve: a
+ * livelier enter spring and a stiffer exit spring met at the top with different
+ * velocities, and the return read as a different, more abrupt gesture than the way in.
+ * Damping sits just under critical (0.92), so the frame settles without overshooting
+ * the screen edges or bouncing off the card, and stiffness 230 puts the visible travel
+ * in the 350-450ms range: fast enough to feel attached to the tap, slow enough that
+ * the eye can follow the card becoming the page. A release mid-gesture hands the
+ * finger's velocity to this same spring either way, so there is no seam to catch on.
+ * Detail only; the image viewer's timing and springs are untouched.
  */
 internal val DetailEnterSpring: AnimationSpec<Float> = spring(
-    dampingRatio = 0.85f,
-    stiffness = 320f,
+    dampingRatio = 0.92f,
+    stiffness = 230f,
     visibilityThreshold = 0.001f,
 )
-internal val DetailExitSpring: AnimationSpec<Float> = spring(
-    dampingRatio = 0.9f,
-    stiffness = 380f,
-    visibilityThreshold = 0.001f,
-)
+internal val DetailExitSpring: AnimationSpec<Float> = DetailEnterSpring
 
 /**
  * The morph frame at [p]: every edge travels from the card's rect to the screen's, so
- * the frame is the card itself at p = 0 and the full screen at p = 1, growing on both
- * axes the way a shared element does. A small overshoot past either end is kept (the
- * enter spring passes 1 before settling, and a hard fling can dip below 0) but bounded,
- * so the frame never inverts. A back gesture shifts the whole frame by the drag on
- * both axes — the page stays under the finger instead of only sliding vertically.
+ * the frame is the card itself at p = 0 and the full screen at p = 1. The frame is a
+ * clip window, not a stretch: both faces inside it scale uniformly by the frame's
+ * width (see ExpandLayer), keeping their own aspect, and the frame's growing height
+ * simply reveals more of them, the way a card opening up would. A small overshoot
+ * past either end is kept (a hard fling can dip below 0) but bounded, so the frame
+ * never inverts. A back gesture shifts the whole frame by the drag on both axes, so
+ * the page stays under the finger instead of only sliding vertically.
  */
 internal fun morphRect(card: Rect, width: Float, height: Float, p: Float, drag: Offset): Rect {
     val t = p.coerceIn(-0.03f, 1.03f)
@@ -49,17 +52,23 @@ internal fun morphRect(card: Rect, width: Float, height: Float, p: Float, drag: 
 
 /**
  * How far the snapshot-to-page crossfade has run at [p]: the frozen card holds the
- * frame alone until 0.25, the page fades in over it until 0.55, and past that the page
- * stands alone. The interval sits early on purpose: the page now scales with the frame
- * (see ExpandLayer), so it can take over while the frame is still small instead of
- * appearing at full size beside the card's copy, and the snapshot covers the stretch
- * where the page's non-uniform scale is furthest from its settled shape. Smoothstepped
- * so neither face pops at the ends of the interval. The two alphas are complements, so
- * the frame never goes translucent mid-handover and the list underneath cannot bleed
- * through.
+ * frame alone until 0.55, the page dissolves in over it until 0.85, and past that the
+ * page stands alone. The interval sits late on purpose. Both faces now scale
+ * uniformly by width, so the snapshot's text and the page's text are near their final
+ * size for the whole flight, but they sit at different heights (the page carries its
+ * top bar above the post), and dissolving between them while the frame is still
+ * card-sized put two readable copies of the post on screen at once: the flash. By
+ * 0.55 the frame has opened most of the screen, the snapshot occupies only its top
+ * stretch, and the dissolve reads as the card's content settling into the page rather
+ * than swapping. The same function runs backwards on the way out, so the page first
+ * dissolves back into the snapshot while the frame is still large, and only then does
+ * the snapshot shrink onto the card: one continuous motion, no second animation to
+ * jump between. Smoothstepped so neither face pops at the ends of the interval. The
+ * two alphas are complements over an opaque surface fill (see ExpandLayer), so the
+ * frame never goes translucent mid-handover and the list cannot bleed through.
  */
 internal fun morphCrossfade(p: Float): Float {
-    val t = ((p - 0.25f) / 0.3f).coerceIn(0f, 1f)
+    val t = ((p - 0.55f) / 0.3f).coerceIn(0f, 1f)
     return t * t * (3f - 2f * t)
 }
 
