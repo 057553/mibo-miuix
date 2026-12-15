@@ -9,6 +9,7 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -16,6 +17,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -27,6 +29,7 @@ import com.mibo.app.data.CaptchaGate
 import com.mibo.app.data.CookieVault
 import com.mibo.app.data.ProbeLog
 import com.mibo.app.data.VisitorMintGate
+import com.mibo.app.ui.AppBarSurface
 import com.mibo.app.ui.PinnedBarDensity
 import com.mibo.app.ui.components.BackIconButton
 import com.mibo.app.ui.components.WeiboWebView
@@ -55,13 +58,16 @@ fun CaptchaHost() {
         containerColor = pageContainerColor(),
         topBar = {
             PinnedBarDensity {
+                // 顶栏全模糊（2026-12-15 用户定，逐页不漏）：整幅玻璃材质，按钮悬浮其上。
+                AppBarSurface(modifier = Modifier.fillMaxWidth()) {
                 SmallTopAppBar(
-                    color = pageContainerColor(),
+                    color = Color.Transparent,
                     title = "安全验证",
                     navigationIcon = {
                         BackIconButton { CaptchaGate.resolve(false) }
                     },
                 )
+                }
             }
         },
     ) { padding ->

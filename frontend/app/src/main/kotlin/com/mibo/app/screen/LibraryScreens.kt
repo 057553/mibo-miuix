@@ -119,11 +119,14 @@ fun DraftsScreen(nav: NavState) {
         containerColor = pageContainerColor(),
         topBar = {
             PinnedBarDensity {
+                // 顶栏全模糊（2026-12-15 用户定，逐页不漏）：整幅玻璃材质，按钮悬浮其上。
+                AppBarSurface(modifier = Modifier.fillMaxWidth()) {
                 SmallTopAppBar(
-                    color = pageContainerColor(),
+                    color = Color.Transparent,
                     title = "草稿",
                     navigationIcon = { BackIconButton { nav.pop() } },
                )
+                }
             }
         },
    ) { padding ->
@@ -312,7 +315,6 @@ fun HistoryScreen(nav: NavState) {
                 }
             }
             }
-            }
         }
     }
 
@@ -406,8 +408,10 @@ fun AccountsScreen(nav: NavState) {
         containerColor = pageContainerColor(),
         topBar = {
             PinnedBarDensity {
+                // 顶栏全模糊（2026-12-15 用户定，逐页不漏）：整幅玻璃材质，按钮悬浮其上。
+                AppBarSurface(modifier = Modifier.fillMaxWidth()) {
                 SmallTopAppBar(
-                    color = pageContainerColor(),
+                    color = Color.Transparent,
                     title = "账号管理",
                     navigationIcon = { BackIconButton { nav.pop() } },
                     actions = {
@@ -452,6 +456,7 @@ fun AccountsScreen(nav: NavState) {
                         }
                     },
                )
+                }
             }
         },
    ) { padding ->
@@ -689,6 +694,7 @@ private fun NotificationSwipeBox(
                             state.offset.snapTo(
                                 (state.offset.value + delta).coerceIn(-boxWidthPx.coerceAtLeast(revealPx), 0f),
                            )
+                            }
                         }
                     },
                     onDragStopped = {

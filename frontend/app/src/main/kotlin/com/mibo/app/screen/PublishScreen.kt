@@ -54,6 +54,7 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.mibo.app.data.applyComposerReplacement
 import com.mibo.app.data.detectComposerTrigger
 import com.mibo.app.data.resolveMediaPick
+import com.mibo.app.ui.AppBarSurface
 import com.mibo.app.ui.NavState
 import com.mibo.app.ui.PinnedBarDensity
 import com.mibo.app.ui.pageContainerColor
@@ -199,8 +200,10 @@ fun PublishScreen(nav: NavState, draft: String) {
         containerColor = pageContainerColor(),
         topBar = {
             PinnedBarDensity {
+                // 顶栏全模糊（2026-12-15 用户定，逐页不漏）：整幅玻璃材质，按钮悬浮其上。
+                AppBarSurface(modifier = Modifier.fillMaxWidth()) {
                 SmallTopAppBar(
-                    color = pageContainerColor(),
+                    color = Color.Transparent,
                     title = "发微博",
                     navigationIcon = { BackIconButton { leave() } },
                     actions = {
@@ -248,6 +251,7 @@ fun PublishScreen(nav: NavState, draft: String) {
                         )
                     },
                 )
+                }
             }
         },
     ) { padding ->

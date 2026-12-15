@@ -24,6 +24,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.mibo.app.App
 import com.mibo.app.data.Api
 import com.mibo.app.data.CookieVault
+import com.mibo.app.ui.AppBarSurface
 import com.mibo.app.ui.MiboIcons
 import com.mibo.app.ui.NavState
 import com.mibo.app.ui.PinnedBarDensity
@@ -85,8 +87,10 @@ fun WebScreen(nav: NavState, url: String, title: String) {
         containerColor = pageContainerColor(),
         topBar = {
             PinnedBarDensity {
+                // 顶栏全模糊（2026-12-15 用户定，逐页不漏）：整幅玻璃材质，按钮悬浮其上。
+                AppBarSurface(modifier = Modifier.fillMaxWidth()) {
                 SmallTopAppBar(
-                    color = pageContainerColor(),
+                    color = Color.Transparent,
                     title = title,
                     navigationIcon = {
                         BackIconButton {
@@ -112,6 +116,7 @@ fun WebScreen(nav: NavState, url: String, title: String) {
                         }
                     },
                 )
+                }
             }
         },
     ) { padding ->
@@ -221,8 +226,10 @@ fun LoginScreen(nav: NavState, addAccount: Boolean, fresh: Boolean = false, relo
         containerColor = pageContainerColor(),
         topBar = {
             PinnedBarDensity {
+                // 顶栏全模糊（2026-12-15 用户定，逐页不漏）：整幅玻璃材质，按钮悬浮其上。
+                AppBarSurface(modifier = Modifier.fillMaxWidth()) {
                 SmallTopAppBar(
-                    color = pageContainerColor(),
+                    color = Color.Transparent,
                     title = if (relogin != null) "重新登录" else if (addAccount) "添加账号" else "登录",
                     navigationIcon = {
                         BackIconButton {
@@ -242,6 +249,7 @@ fun LoginScreen(nav: NavState, addAccount: Boolean, fresh: Boolean = false, relo
                         }
                     },
                 )
+                }
             }
         },
     ) { padding ->

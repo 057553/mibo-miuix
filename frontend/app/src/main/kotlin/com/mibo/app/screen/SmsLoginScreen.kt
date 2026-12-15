@@ -30,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -41,6 +42,7 @@ import com.mibo.app.data.Api
 import com.mibo.app.data.ClientLogin
 import com.mibo.app.data.CookieVault
 import com.mibo.app.data.Repo
+import com.mibo.app.ui.AppBarSurface
 import com.mibo.app.ui.NavState
 import com.mibo.app.ui.PinnedBarDensity
 import com.mibo.app.ui.Route
@@ -293,8 +295,10 @@ fun SmsLoginScreen(nav: NavState, addAccount: Boolean, relogin: String? = null) 
         containerColor = pageContainerColor(),
         topBar = {
             PinnedBarDensity {
+                // 顶栏全模糊（2026-12-15 用户定，逐页不漏）：整幅玻璃材质，按钮悬浮其上。
+                AppBarSurface(modifier = Modifier.fillMaxWidth()) {
                 SmallTopAppBar(
-                    color = pageContainerColor(),
+                    color = Color.Transparent,
                     title = when {
                         stage is ClientAuthStage.SafetyVerify -> "登录保护验证"
                         stage is ClientAuthStage.WebVerify -> "安全验证"
@@ -319,9 +323,11 @@ fun SmsLoginScreen(nav: NavState, addAccount: Boolean, relogin: String? = null) 
                                 onClick = { webVerifyReload?.invoke() },
                                 modifier = Modifier.testTag("web_verify_reload"),
                             )
+                            }
                         }
                     },
                 )
+                }
             }
         },
     ) { padding ->
@@ -345,7 +351,6 @@ fun SmsLoginScreen(nav: NavState, addAccount: Boolean, relogin: String? = null) 
                             finishFromWebVerifyCookie(header, cookies)
                         },
                     )
-                }
             }
 
             is ClientAuthStage.SafetyVerify -> {
