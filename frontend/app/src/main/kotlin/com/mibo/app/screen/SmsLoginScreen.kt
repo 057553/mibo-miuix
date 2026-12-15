@@ -323,7 +323,6 @@ fun SmsLoginScreen(nav: NavState, addAccount: Boolean, relogin: String? = null) 
                                 onClick = { webVerifyReload?.invoke() },
                                 modifier = Modifier.testTag("web_verify_reload"),
                             )
-                            }
                         }
                     },
                 )
@@ -351,6 +350,7 @@ fun SmsLoginScreen(nav: NavState, addAccount: Boolean, relogin: String? = null) 
                             finishFromWebVerifyCookie(header, cookies)
                         },
                     )
+                }
             }
 
             is ClientAuthStage.SafetyVerify -> {

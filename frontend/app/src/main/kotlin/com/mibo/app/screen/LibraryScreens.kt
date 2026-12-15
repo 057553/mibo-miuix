@@ -396,6 +396,7 @@ internal fun isCurrentAccount(
 }
 
 @Composable
+@Composable
 fun AccountsScreen(nav: NavState) {
     var accounts by remember { mutableStateOf(App.store.accounts()) }
     var currentUid by remember { mutableStateOf(App.repo.takeUnless { it.guest }?.session?.uid) }
@@ -557,8 +558,8 @@ fun AccountsScreen(nav: NavState) {
                        )
                     }
                 }
-                }
             }
+        }
     }
 
     pendingDelete?.let { account ->
