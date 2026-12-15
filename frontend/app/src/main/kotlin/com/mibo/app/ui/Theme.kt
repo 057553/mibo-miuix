@@ -47,6 +47,35 @@ fun systemMonetArgb(context: Context, dark: Boolean): Int {
 }
 
 /**
+ * 莫奈（Material You 动态取色）全部 scheme 风格的主色。
+ * 系统只暴露经典 Tonal Spot 一套色板，其余风格按 material-color-utilities 各 scheme
+ * 的主色板参数（色相旋转/彩度）在 HSL 空间近似复刻，种子色取 system_accent1_500。
+ * 0 经典2021 TonalSpot / 1 表现2025 Expressive / 2 鲜艳 Vibrant / 3 保真 Fidelity /
+ * 4 内容 Content / 5 中性 Neutral / 6 单色 Monochrome / 7 彩虹 Rainbow / 8 果盘 FruitSalad
+ */
+fun monetStyleArgb(context: Context, style: Int, dark: Boolean): Int {
+    if (style == 0) return systemMonetArgb(context, dark)
+    val seed = context.resources.getColor(android.R.color.system_accent1_500, context.theme)
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(seed, hsv)
+    // hueShift 度, saturation 目标饱和度（-1 = 保持种子）, lightValue, darkValue
+    val (hueShift, sat, lightV, darkV) = when (style) {
+        1 -> floatArrayOf(15f, 0.72f, 0.78f, 0.95f)   // Expressive: 主彩度48+色相旋转
+        2 -> floatArrayOf(0f, 1.00f, 0.82f, 1.00f)    // Vibrant: 主彩度拉满
+        3 -> floatArrayOf(0f, -1f, 0.72f, 0.92f)      // Fidelity: 保持种子彩度
+        4 -> floatArrayOf(0f, -1f, 0.66f, 0.88f)      // Content: 同保真、明度更稳
+        5 -> floatArrayOf(0f, 0.18f, 0.62f, 0.85f)    // Neutral: 主彩度12
+        6 -> floatArrayOf(0f, 0.00f, 0.45f, 0.90f)    // Monochrome: 无彩度
+        7 -> floatArrayOf(0f, 0.80f, 0.80f, 0.98f)    // Rainbow: 主彩度48、高饱和
+        else -> floatArrayOf(-50f, 0.75f, 0.80f, 0.96f) // FruitSalad: 主色相-50
+    }
+    hsv[0] = (hsv[0] + hueShift + 360f) % 360f
+    if (sat >= 0f) hsv[1] = sat
+    hsv[2] = if (dark) darkV else lightV
+    return android.graphics.Color.HSVToColor(hsv)
+}
+
+/**
  * 在保留中性页面与卡片底色的前提下，仅把强调色家族替换成莫奈取色得到的颜色。
  *
  * 直接走 Monet 种子色会把中性灰一起染偏，且高饱和颜色会被 MD3 压暗；这里只替换
@@ -90,11 +119,12 @@ fun isDarkTheme(): Boolean = when (App.settings.darkMode) {
 @Composable
 fun MiboTheme(content: @Composable () -> Unit) {
     val mode = App.settings.darkMode
-    // 强调色恒定莫奈取色（原强调色选择已按用户要求去掉）：跟随系统基于壁纸生成的 Monet 色。
+    // 强调色：莫奈全部风格（见 monetStyleArgb），默认 0 经典 2021。
+    val accentMode = App.settings.accentMode
     val context = LocalContext.current
-    val lightAccent = systemMonetArgb(context, dark = false)
-    val darkAccent = systemMonetArgb(context, dark = true)
-    val controller = remember(mode, lightAccent, darkAccent) {
+    val lightAccent = monetStyleArgb(context, accentMode, dark = false)
+    val darkAccent = monetStyleArgb(context, accentMode, dark = true)
+    val controller = remember(mode, accentMode, lightAccent, darkAccent) {
         ThemeController(
             colorSchemeMode = when (mode) {
                 1 -> ColorSchemeMode.Light
