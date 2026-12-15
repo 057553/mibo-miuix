@@ -1196,17 +1196,20 @@ fun BarPositionScreen(nav: NavState) {
                         title = "液态玻璃",
                         modifier = Modifier.testTag("settings_liquid_glass"),
                     )
-                    SliderPreference(
-                        value = liquidGlassRefraction,
-                        onValueChange = {
-                            liquidGlassRefraction = it
-                            App.settings.applyLiquidGlassRefraction(it)
-                        },
-                        title = "液态玻璃折射率",
-                        valueText = "${(liquidGlassRefraction * 100).toInt()}%",
-                        valueRange = 0.5f..2f,
-                        modifier = Modifier.testTag("settings_liquid_glass_refraction"),
-                    )
+                    // 液态玻璃关闭时折射率无意义，滑杆行直接隐藏，开液态后恢复显示。
+                    if (liquidGlassSwitch) {
+                        SliderPreference(
+                            value = liquidGlassRefraction,
+                            onValueChange = {
+                                liquidGlassRefraction = it
+                                App.settings.applyLiquidGlassRefraction(it)
+                            },
+                            title = "液态玻璃折射率",
+                            valueText = "${(liquidGlassRefraction * 100).toInt()}%",
+                            valueRange = 0.5f..2f,
+                            modifier = Modifier.testTag("settings_liquid_glass_refraction"),
+                        )
+                    }
                     SwitchPreference(
                         checked = homeStatusBarBlur,
                         onCheckedChange = {
