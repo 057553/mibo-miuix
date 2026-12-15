@@ -90,6 +90,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
+import com.mibo.app.ui.LocalLiquidBackdrop
 
 /** 楼中楼排序方式：热度 / 正序（最早在前） / 倒序（最新在前）。 */
 internal enum class SubReplySort(val label: String) {
@@ -339,6 +342,8 @@ private fun CommentDetailSheetContent(
 
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val overlayBackdrop = rememberLayerBackdrop()
     val nestedTone = scheme.surfaceContainer
 
@@ -356,6 +361,7 @@ private fun CommentDetailSheetContent(
             Modifier
                 .fillMaxSize()
                 .layerBackdropIf(blurEffectsEnabled(), backdrop)
+                .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
                 .background(pageContainerColor()),
         ) {
             CompositionLocalProvider(LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null) {
@@ -597,6 +603,7 @@ private fun CommentDetailSheetContent(
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             PinnedBarDensity {
                 AppBarSurface(

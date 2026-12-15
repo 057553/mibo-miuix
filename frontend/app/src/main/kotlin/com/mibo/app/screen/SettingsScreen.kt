@@ -261,11 +261,13 @@ private fun SettingsScaffold(
     val pageColor = pageContainerColor()
     // 顶栏玻璃要有东西可采样：把列表录进 backdrop，顶栏浮在上面做渐变模糊。
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
     val listState = rememberLazyListState()
 
     Box(Modifier.fillMaxSize().background(pageColor)) {
-        Box(Modifier.fillMaxSize().layerBackdropIf(blurEffectsEnabled(), backdrop).background(pageColor)) {
+        Box(Modifier.fillMaxSize().layerBackdropIf(blurEffectsEnabled(), backdrop).then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier).background(pageColor)) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().scrollEndHaptic(),
@@ -284,6 +286,7 @@ private fun SettingsScaffold(
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             PinnedBarDensity {
                 AppBarSurface(
@@ -958,11 +961,13 @@ fun AccountRelatedScreen(nav: NavState) {
     val blurEffects = blurEffectsEnabled()
     val pageColor = pageContainerColor()
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
     val listState = rememberLazyListState()
 
     Box(Modifier.fillMaxSize().background(pageColor)) {
-        Box(Modifier.fillMaxSize().layerBackdropIf(blurEffects, backdrop).background(pageColor)) {
+        Box(Modifier.fillMaxSize().layerBackdropIf(blurEffects, backdrop).then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier).background(pageColor)) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().scrollEndHaptic(),
@@ -1048,6 +1053,7 @@ fun AccountRelatedScreen(nav: NavState) {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffects) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             PinnedBarDensity {
                 AppBarSurface(
@@ -1563,11 +1569,13 @@ fun NotifySettingsScreen(nav: NavState) {
     val blurEffects = blurEffectsEnabled()
     val pageColor = pageContainerColor()
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
     val listState = rememberLazyListState()
 
     Box(Modifier.fillMaxSize().background(pageColor)) {
-        Box(Modifier.fillMaxSize().layerBackdropIf(blurEffects, backdrop).background(pageColor)) {
+        Box(Modifier.fillMaxSize().layerBackdropIf(blurEffects, backdrop).then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier).background(pageColor)) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().scrollEndHaptic(),
@@ -1706,6 +1714,7 @@ fun NotifySettingsScreen(nav: NavState) {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffects) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             PinnedBarDensity {
                 AppBarSurface(
@@ -1768,12 +1777,14 @@ fun BlockedAuthorsScreen(nav: NavState) {
     val blurEffects = blurEffectsEnabled()
     val pageColor = pageContainerColor()
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
     val listState = rememberLazyListState()
     val blocked = App.blockedAuthors
 
     Box(Modifier.fillMaxSize().background(pageColor)) {
-        Box(Modifier.fillMaxSize().layerBackdropIf(blurEffects, backdrop).background(pageColor)) {
+        Box(Modifier.fillMaxSize().layerBackdropIf(blurEffects, backdrop).then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier).background(pageColor)) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().scrollEndHaptic(),
@@ -1824,6 +1835,7 @@ fun BlockedAuthorsScreen(nav: NavState) {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffects) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             PinnedBarDensity {
                 AppBarSurface(
@@ -1848,13 +1860,15 @@ fun KeywordBlockScreen(nav: NavState) {
     val blurEffects = blurEffectsEnabled()
     val pageColor = pageContainerColor()
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
     val listState = rememberLazyListState()
     val keywords = App.settings.blockedKeywords
     var input by remember { mutableStateOf("") }
 
     Box(Modifier.fillMaxSize().background(pageColor)) {
-        Box(Modifier.fillMaxSize().layerBackdropIf(blurEffects, backdrop).background(pageColor)) {
+        Box(Modifier.fillMaxSize().layerBackdropIf(blurEffects, backdrop).then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier).background(pageColor)) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().scrollEndHaptic(),
@@ -1941,6 +1955,7 @@ fun KeywordBlockScreen(nav: NavState) {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffects) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             PinnedBarDensity {
                 AppBarSurface(

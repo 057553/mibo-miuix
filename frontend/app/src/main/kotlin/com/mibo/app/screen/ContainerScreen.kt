@@ -45,6 +45,9 @@ import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
+import com.mibo.app.ui.LocalLiquidBackdrop
 
 @Composable
 fun ContainerScreen(nav: NavState, cid: String, title: String) {
@@ -60,6 +63,8 @@ fun ContainerScreen(nav: NavState, cid: String, title: String) {
     val listState = rememberLazyListState()
     val pullState = rememberPullToRefreshState()
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val blur = blurEffectsEnabled()
     val density = LocalDensity.current
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
@@ -84,6 +89,7 @@ fun ContainerScreen(nav: NavState, cid: String, title: String) {
             Modifier
                 .fillMaxSize()
                 .layerBackdropIf(blur, backdrop)
+                .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
                 .background(pageContainerColor()),
        ) {
             CompositionLocalProvider(LocalBackdrop provides if (blur) backdrop else null) {
@@ -145,6 +151,7 @@ fun ContainerScreen(nav: NavState, cid: String, title: String) {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blur) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
        ) {
             PinnedBarDensity {
                 AppBarSurface(

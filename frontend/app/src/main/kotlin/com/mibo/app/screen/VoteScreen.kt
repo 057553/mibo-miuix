@@ -83,6 +83,9 @@ import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.launch
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
+import com.mibo.app.ui.LocalLiquidBackdrop
 
 @Composable
 fun VoteScreen(nav: NavState, voteId: String) {
@@ -96,6 +99,8 @@ fun VoteScreen(nav: NavState, voteId: String) {
     val selectedIds = remember { mutableStateListOf<String>() }
 
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val scheme = MiuixTheme.colorScheme
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
     val listState = rememberLazyListState()
@@ -127,6 +132,7 @@ fun VoteScreen(nav: NavState, voteId: String) {
             Modifier
                 .fillMaxSize()
                 .layerBackdropIf(blurEffectsEnabled(), backdrop)
+                .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
                 .background(pageContainerColor())
         ) {
             when {
@@ -493,6 +499,7 @@ fun VoteScreen(nav: NavState, voteId: String) {
         // 顶栏玻璃
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             PinnedBarDensity {
                 AppBarSurface(

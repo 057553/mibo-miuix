@@ -61,6 +61,9 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.launch
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
+import com.mibo.app.ui.LocalLiquidBackdrop
 
 @Composable
 fun EditHistoryScreen(nav: NavState, mid: String) {
@@ -68,6 +71,8 @@ fun EditHistoryScreen(nav: NavState, mid: String) {
     var versions by remember(mid) { mutableStateOf<List<EditVersion>?>(null) }
     var error by remember(mid) { mutableStateOf<String?>(null) }
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
 
     suspend fun load() {
         error = null
@@ -90,6 +95,7 @@ fun EditHistoryScreen(nav: NavState, mid: String) {
             Modifier
                 .fillMaxSize()
                 .layerBackdropIf(blurEffectsEnabled(), backdrop)
+                .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
                 .background(pageContainerColor())
         ) {
             LazyColumn(
@@ -137,6 +143,7 @@ fun EditHistoryScreen(nav: NavState, mid: String) {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             PinnedBarDensity {
                 AppBarSurface(

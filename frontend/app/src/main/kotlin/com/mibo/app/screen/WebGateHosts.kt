@@ -38,6 +38,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.mibo.app.ui.PageGlassBackdropHost
 
 /**
  * 验证码弹窗宿主，挂在根节点：数据层经 [CaptchaGate] 挂起请求并给出验证码地址，
@@ -54,37 +55,39 @@ fun CaptchaHost() {
     }
     val url = CaptchaGate.pendingUrl ?: return
     BackHandler { CaptchaGate.resolve(false) }
-    Scaffold(
-        containerColor = pageContainerColor(),
-        topBar = {
-            PinnedBarDensity {
-                // 顶栏全模糊（2026-12-15 用户定，逐页不漏）：整幅玻璃材质，按钮悬浮其上。
-                AppBarSurface(modifier = Modifier.fillMaxWidth()) {
-                SmallTopAppBar(
-                    color = Color.Transparent,
-                    title = "安全验证",
-                    navigationIcon = {
-                        BackIconButton { CaptchaGate.resolve(false) }
-                    },
-                )
+    PageGlassBackdropHost {
+        Scaffold(
+            containerColor = pageContainerColor(),
+            topBar = {
+                PinnedBarDensity {
+                    // 顶栏全模糊（2026-12-15 用户定，逐页不漏）：整幅玻璃材质，按钮悬浮其上。
+                    AppBarSurface(modifier = Modifier.fillMaxWidth()) {
+                    SmallTopAppBar(
+                        color = Color.Transparent,
+                        title = "安全验证",
+                        navigationIcon = {
+                            BackIconButton { CaptchaGate.resolve(false) }
+                        },
+                    )
+                    }
                 }
+            },
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                Text(
+                    text = CaptchaGate.pendingNote ?: "完成验证后将自动继续加载",
+                    fontSize = 12.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                WeiboWebView(
+                    url = url,
+                    modifier = Modifier.fillMaxSize(),
+                    // 验证码页跑在 passport 域上，验证流程内的跳转不能被登录墙守卫拦掉。
+                    guardPassportLogin = false,
+                    onPageFinished = { finished -> checkCaptchaSolved(finished) },
+                )
             }
-        },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            Text(
-                text = CaptchaGate.pendingNote ?: "完成验证后将自动继续加载",
-                fontSize = 12.sp,
-                color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-            WeiboWebView(
-                url = url,
-                modifier = Modifier.fillMaxSize(),
-                // 验证码页跑在 passport 域上，验证流程内的跳转不能被登录墙守卫拦掉。
-                guardPassportLogin = false,
-                onPageFinished = { finished -> checkCaptchaSolved(finished) },
-            )
         }
     }
 }

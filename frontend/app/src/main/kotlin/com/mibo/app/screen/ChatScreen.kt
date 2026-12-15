@@ -112,6 +112,11 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
+import com.mibo.app.ui.LocalLiquidBackdrop
+import com.mibo.app.ui.coolBarGlassPanel
+import com.mibo.app.ui.liquidGlassActive
 
 /** 一屏取多少条。和 H5 保持一致，翻页手感接近。 */
 private const val ChatPageSize = 20
@@ -136,6 +141,8 @@ fun ChatScreen(nav: NavState, uid: String, name: String, gid: String = "") {
     val scheme = MiuixTheme.colorScheme
     val pageColor = pageContainerColor()
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val density = LocalDensity.current
@@ -366,7 +373,7 @@ fun ChatScreen(nav: NavState, uid: String, name: String, gid: String = "") {
                 // 只把消息列表录进 backdrop：输入胶囊浮在它上面，磨到的就是消息本身。
                 // 录制层必须自带不透明底色——layerBackdrop 不包含父级背景，透明像素模糊后会泛白，
                 // 胶囊就会糊出一圈白边。
-                Box(Modifier.fillMaxSize().layerBackdropIf(blur, backdrop).background(pageColor)) {
+                Box(Modifier.fillMaxSize().layerBackdropIf(blur, backdrop).then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier).background(pageColor)) {
                     when {
                         // 状态页都从顶栏下面开始，否则会被顶栏的毛玻璃糊成一团黑影。
                         messages.isEmpty() && loading -> Box(
@@ -478,34 +485,39 @@ fun ChatScreen(nav: NavState, uid: String, name: String, gid: String = "") {
                             .padding(bottom = navPad + 10.dp)
                             .onSizeChanged { composerHeightPx = it.height },
                     ) {
-                        ChatBottomBar(
-                            value = draft,
-                            onValueChange = { draft = it },
-                            emotes = emotes,
-                            label = if (isGroup) "发送消息…" else "发送私信…",
-                            onSend = { send() },
-                            isSending = sending,
-                            emotePanelOpen = emojiOpen,
-                            onToggleEmote = {
-                                if (emojiOpen) {
-                                    emojiOpen = false
-                                } else {
-                                    focusManager.clearFocus()
+                        CompositionLocalProvider(
+                            LocalBackdrop provides if (blur) backdrop else null,
+                            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
+                        ) {
+                            ChatBottomBar(
+                                value = draft,
+                                onValueChange = { draft = it },
+                                emotes = emotes,
+                                label = if (isGroup) "发送消息…" else "发送私信…",
+                                onSend = { send() },
+                                isSending = sending,
+                                emotePanelOpen = emojiOpen,
+                                onToggleEmote = {
+                                    if (emojiOpen) {
+                                        emojiOpen = false
+                                    } else {
+                                        focusManager.clearFocus()
+                                        keyboard?.hide()
+                                        emojiOpen = true
+                                    }
+                                },
+                                onPickImage = {
+                                    if (emojiOpen) emojiOpen = false
                                     keyboard?.hide()
-                                    emojiOpen = true
-                                }
-                            },
-                            onPickImage = {
-                                if (emojiOpen) emojiOpen = false
-                                keyboard?.hide()
-                                pickImage.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
-                            },
-                            focusRequester = composerFocus,
-                            interactionSource = composerInteraction,
-                            backdrop = if (blur) backdrop else null,
-                        )
+                                    pickImage.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                    )
+                                },
+                                focusRequester = composerFocus,
+                                interactionSource = composerInteraction,
+                                backdrop = if (blur) backdrop else null,
+                            )
+                        }
                     }
                 }
             }
@@ -513,6 +525,7 @@ fun ChatScreen(nav: NavState, uid: String, name: String, gid: String = "") {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             // 和「消息」页完全同一个材质层：模糊开着是 COUI 渐变玻璃（材质量到顶栏 +24dp 并向下淡出），
             // 关掉是整块实色。SmallTopAppBar 的均匀磨砂会在顶栏下缘留一条硬切线，
@@ -592,6 +605,22 @@ fun ChatScreen(nav: NavState, uid: String, name: String, gid: String = "") {
     }
 }
 
+/**
+ * 私信底栏胶囊材质：液态开且本页录了 Kyant backdrop 时走折射面板，
+ * 与顶栏同一路；否则原输入胶囊磨砂，高透/都关参数不动。
+ */
+@Composable
+private fun Modifier.chatCapsuleGlass(backdrop: LayerBackdrop?, isDark: Boolean): Modifier =
+    if (liquidGlassActive(LocalLiquidBackdrop.current) && backdrop != null) {
+        this.coolBarGlassPanel(backdrop, isDark, ChatComposerHeight / 2)
+    } else {
+        this.inputCapsuleGlass(
+            backdrop = backdrop,
+            isDark = isDark,
+            cornerRadius = ChatComposerHeight / 2,
+        )
+    }
+
 /** 私信底栏：左侧输入胶囊（表情钮在框内左侧）+ 右侧独立圆钮，两者共用 [ChatComposerHeight]，
  * 单行时严格等高；圆钮无文字时是「+」（发图片），有文字时变实心强调色发送键。 */
 @Composable
@@ -622,13 +651,9 @@ private fun ChatBottomBar(
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = ChatComposerHeight)
-                // 和发送按钮同一块材质：有 backdrop 就走 COUI 磨砂（背后消息被高斯磨平再叠混合色），
-                // 没有就退回平面胶囊。
-                .inputCapsuleGlass(
-                    backdrop = backdrop,
-                    isDark = isDark,
-                    cornerRadius = ChatComposerHeight / 2,
-                )
+                // 和发送按钮同一块材质：液态开走折射面板，否则 COUI 磨砂
+                // （背后消息被高斯磨平再叠混合色），没有 backdrop 退回平面胶囊。
+                .chatCapsuleGlass(backdrop = backdrop, isDark = isDark)
                 .clip(composerShape),
         ) {
             // 表情钮在输入框左侧（参考官方私信页）：贴底放，草稿变多行时始终落在第一行那侧。
@@ -695,11 +720,7 @@ private fun ChatBottomBar(
             Box(
                 modifier = Modifier
                     .size(ChatComposerHeight)
-                    .inputCapsuleGlass(
-                        backdrop = backdrop,
-                        isDark = isDark,
-                        cornerRadius = ChatComposerHeight / 2,
-                    )
+                    .chatCapsuleGlass(backdrop = backdrop, isDark = isDark)
                     .clip(CircleShape)
                     .clickable(onClick = onPickImage)
                     .testTag("chat_pick"),

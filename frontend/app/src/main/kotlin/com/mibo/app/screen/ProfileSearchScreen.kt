@@ -59,6 +59,9 @@ import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
+import com.mibo.app.ui.LocalLiquidBackdrop
 
 /**
  * 主页内搜索：从某人主页顶栏进来，按关键词搜 TA 发过的微博。
@@ -82,6 +85,8 @@ fun ProfileSearchScreen(nav: NavState, uid: String) {
     var moreError by remember(uid) { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
     val focusRequester = remember { FocusRequester() }
 
@@ -147,6 +152,7 @@ fun ProfileSearchScreen(nav: NavState, uid: String) {
 
     Box(Modifier.fillMaxSize().background(pageContainerColor())) {
         Box(Modifier.fillMaxSize().layerBackdropIf(blurEffectsEnabled(), backdrop)) {
+        .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
             Column(Modifier.fillMaxSize()) {
                 Spacer(Modifier.height(topBarHeight))
                 Box(
@@ -256,6 +262,7 @@ fun ProfileSearchScreen(nav: NavState, uid: String) {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
        ) {
             PinnedBarDensity {
                 AppBarSurface(

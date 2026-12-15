@@ -104,6 +104,9 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.net.URLEncoder
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
+import com.mibo.app.ui.LocalLiquidBackdrop
 
 /** 话题页签行高：40dp 全圆角胶囊（TabRowWithContour）加上下各 8dp 留白，与通知页同一组数值。 */
 private val TopicTabsRowHeight = 56.dp
@@ -122,6 +125,8 @@ fun TopicFeedScreen(nav: NavState, topic: String) {
     }
     val listStates = remember(topic) { List(channels.size) { LazyListState() } }
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val blur = blurEffectsEnabled()
     val density = LocalDensity.current
     val horizontalPadding = searchHorizontalPadding()
@@ -150,6 +155,7 @@ fun TopicFeedScreen(nav: NavState, topic: String) {
             Modifier
                 .fillMaxSize()
                 .layerBackdropIf(blur, backdrop)
+                .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
                 .background(pageContainerColor()),
         ) {
             CompositionLocalProvider(LocalBackdrop provides if (blur) backdrop else null) {
@@ -251,6 +257,7 @@ fun TopicFeedScreen(nav: NavState, topic: String) {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blur) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             PinnedBarDensity {
                 val barDensity = LocalDensity.current

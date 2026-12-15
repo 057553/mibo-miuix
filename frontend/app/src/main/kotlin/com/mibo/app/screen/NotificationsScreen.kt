@@ -104,6 +104,9 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
+import com.mibo.app.ui.LocalLiquidBackdrop
 
 /** 双行顶栏的行高（原 COUI TwoRowTopAppBarDefaults 的替代常量，三个双行顶栏页面共用）。 */
 internal val TwoRowFirstRowHeight = 56.dp
@@ -243,6 +246,8 @@ fun NotificationsScreen(
     val states = remember { tabs.associateWith { NotificationTabState(it) } }
     val listStates = remember { tabs.associateWith { LazyListState() } }
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val blur = blurEffectsEnabled()
     val horizontalPadding = searchHorizontalPadding()
     var replyTarget by remember { mutableStateOf<NotificationItem?>(null) }
@@ -259,6 +264,7 @@ fun NotificationsScreen(
             Modifier
                 .fillMaxSize()
                 .layerBackdropIf(blur, backdrop)
+                .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
                 .background(pageContainerColor()),
         ) {
             CompositionLocalProvider(LocalBackdrop provides if (blur) backdrop else null) {
@@ -416,6 +422,7 @@ fun NotificationsScreen(
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blur) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             PinnedBarDensity {
                 val barDensity = LocalDensity.current

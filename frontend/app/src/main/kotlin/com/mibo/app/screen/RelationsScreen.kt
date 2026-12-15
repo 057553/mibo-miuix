@@ -58,6 +58,9 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.launch
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
+import com.mibo.app.ui.LocalLiquidBackdrop
 
 /**
  * 主页上点「关注 / 粉丝」进来的关系列表：每行一个用户，点进他的主页。
@@ -76,6 +79,8 @@ fun RelationsScreen(nav: NavState, uid: String, kind: RelationKind) {
     val listState = rememberLazyListState()
     val pullState = rememberPullToRefreshState()
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
 
     // showRefresh 只给用户主动刷新用：进入页面时的静默加载不驱动下拉动画。
@@ -119,6 +124,7 @@ fun RelationsScreen(nav: NavState, uid: String, kind: RelationKind) {
             Modifier
                 .fillMaxSize()
                 .layerBackdropIf(blurEffectsEnabled(), backdrop)
+                .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
                 // 底色必须画进 backdrop 录制层内（与详情/通知/设置页同构）：漏了它，
                 // 顶栏底下那段录制区是透明的，玻璃采样会把附近头像文字的颜色糊成大团。
                 .background(pageContainerColor())
@@ -184,6 +190,7 @@ fun RelationsScreen(nav: NavState, uid: String, kind: RelationKind) {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             PinnedBarDensity {
                 AppBarSurface(

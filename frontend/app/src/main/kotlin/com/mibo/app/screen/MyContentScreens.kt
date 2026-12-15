@@ -49,6 +49,9 @@ import com.mibo.app.App
 import com.mibo.app.data.Status
 import com.mibo.app.data.parseWeiboTimeMillis
 import com.mibo.app.ui.AppBarSurface
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
+import com.mibo.app.ui.LocalLiquidBackdrop
 import com.mibo.app.ui.LocalTopBarBounds
 import com.mibo.app.ui.NavState
 import com.mibo.app.ui.PinnedBarDensity
@@ -127,6 +130,10 @@ fun FavoritesScreen(nav: NavState) {
     val listStates = remember { listOf(LazyListState(), LazyListState()) }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabs.size })
     val backdrop = rememberLayerBackdrop()
+    // 液态玻璃主题同步：与详情/主页同一套自录 Kyant backdrop 喂顶栏，
+    // 缺了这一路顶栏会回落 Miuix 玻璃、与当前主题不一致（我赞过的真机点名）。
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val blur = blurEffectsEnabled()
     val topBarBounds = remember { TopBarBounds() }
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
@@ -155,6 +162,7 @@ fun FavoritesScreen(nav: NavState) {
                 Modifier
                     .fillMaxSize()
                     .layerBackdropIf(blur, backdrop)
+                    .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
                     .background(pageContainerColor()),
            ) {
                 CompositionLocalProvider(LocalBackdrop provides if (blur) backdrop else null) {
@@ -193,6 +201,7 @@ fun FavoritesScreen(nav: NavState) {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blur) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
        ) {
             PinnedBarDensity {
                 val barDensity = LocalDensity.current
@@ -402,6 +411,8 @@ private fun SimpleStatusFeedScreen(
 ) {
     val listState = rememberLazyListState()
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val blur = blurEffectsEnabled()
     val density = LocalDensity.current
     val topBarBounds = remember { TopBarBounds() }
@@ -413,6 +424,7 @@ private fun SimpleStatusFeedScreen(
                 Modifier
                     .fillMaxSize()
                     .layerBackdropIf(blur, backdrop)
+                    .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
                     .background(pageContainerColor()),
            ) {
                 CompositionLocalProvider(LocalBackdrop provides if (blur) backdrop else null) {
@@ -429,6 +441,7 @@ private fun SimpleStatusFeedScreen(
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blur) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
        ) {
             PinnedBarDensity {
                 AppBarSurface(

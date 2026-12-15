@@ -82,6 +82,7 @@ import top.yukonga.miuix.kmp.icon.extended.Play
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.mibo.app.ui.PageGlassBackdropHost
 
 @Composable
 fun PublishScreen(nav: NavState, draft: String) {
@@ -196,188 +197,190 @@ fun PublishScreen(nav: NavState, draft: String) {
         if (!publishing) leave()
     }
 
-    Scaffold(
-        containerColor = pageContainerColor(),
-        topBar = {
-            PinnedBarDensity {
-                // 顶栏全模糊（2026-12-15 用户定，逐页不漏）：整幅玻璃材质，按钮悬浮其上。
-                AppBarSurface(modifier = Modifier.fillMaxWidth()) {
-                SmallTopAppBar(
-                    color = Color.Transparent,
-                    title = "发微博",
-                    navigationIcon = { BackIconButton { leave() } },
-                    actions = {
-                        TextButton(
-                            text = if (publishing) "发布中…" else "发布",
-                            modifier = Modifier.testTag("publish_send"),
-                            enabled = !publishing && (field.text.isNotBlank() || images.isNotEmpty() || video != null),
-                            onClick = {
-                                scope.launch {
-                                    publishing = true
-                                    error = null
-                                    try {
-                                        val ids = ArrayList<String>()
-                                        val selectedVideo = video
-                                        if (selectedVideo != null) {
-                                            progress = "上传视频 0%"
-                                            ids.add(
-                                                App.repo.uploadVideo(selectedVideo) { pct ->
-                                                    progress = "上传视频 $pct%"
-                                                },
-                                            )
-                                        } else {
-                                            images.forEachIndexed { index, uri ->
-                                                progress = "上传图片 ${index + 1}/${images.size}"
-                                                ids.add(App.repo.uploadImage(uri, livephoto = livePhoto))
+    PageGlassBackdropHost {
+        Scaffold(
+            containerColor = pageContainerColor(),
+            topBar = {
+                PinnedBarDensity {
+                    // 顶栏全模糊（2026-12-15 用户定，逐页不漏）：整幅玻璃材质，按钮悬浮其上。
+                    AppBarSurface(modifier = Modifier.fillMaxWidth()) {
+                    SmallTopAppBar(
+                        color = Color.Transparent,
+                        title = "发微博",
+                        navigationIcon = { BackIconButton { leave() } },
+                        actions = {
+                            TextButton(
+                                text = if (publishing) "发布中…" else "发布",
+                                modifier = Modifier.testTag("publish_send"),
+                                enabled = !publishing && (field.text.isNotBlank() || images.isNotEmpty() || video != null),
+                                onClick = {
+                                    scope.launch {
+                                        publishing = true
+                                        error = null
+                                        try {
+                                            val ids = ArrayList<String>()
+                                            val selectedVideo = video
+                                            if (selectedVideo != null) {
+                                                progress = "上传视频 0%"
+                                                ids.add(
+                                                    App.repo.uploadVideo(selectedVideo) { pct ->
+                                                        progress = "上传视频 $pct%"
+                                                    },
+                                                )
+                                            } else {
+                                                images.forEachIndexed { index, uri ->
+                                                    progress = "上传图片 ${index + 1}/${images.size}"
+                                                    ids.add(App.repo.uploadImage(uri, livephoto = livePhoto))
+                                                }
                                             }
+                                            progress = "正在发布…"
+                                            App.repo.publish(
+                                                text = field.text.trim(),
+                                                picIds = ids,
+                                                visible = visibility.code,
+                                                listId = visibility.listId,
+                                            )
+                                            App.notifyPublished()
+                                            nav.pop()
+                                        } catch (t: Throwable) {
+                                            error = t.message ?: "发布失败"
+                                        } finally {
+                                            progress = ""
+                                            publishing = false
                                         }
-                                        progress = "正在发布…"
-                                        App.repo.publish(
-                                            text = field.text.trim(),
-                                            picIds = ids,
-                                            visible = visibility.code,
-                                            listId = visibility.listId,
-                                        )
-                                        App.notifyPublished()
-                                        nav.pop()
-                                    } catch (t: Throwable) {
-                                        error = t.message ?: "发布失败"
-                                    } finally {
-                                        progress = ""
-                                        publishing = false
                                     }
-                                }
-                            },
+                                },
+                            )
+                        },
+                    )
+                    }
+                }
+            },
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .imePadding()
+                    .scrollEndHaptic()
+                    .verticalScroll(pageScrollState)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                TextField(
+                    value = field,
+                    onValueChange = { field = it },
+                    modifier = Modifier.fillMaxWidth().testTag("publish_input"),
+                    label = "分享新鲜事…",
+                    useLabelAsPlaceholder = true,
+                    colors = TextFieldDefaults.textFieldColors(
+                        backgroundColor = androidx.compose.ui.graphics.Color.Transparent,
+                    ),
+                    minLines = 7,
+                    maxLines = 14,
+                )
+                if (activeTrigger != null) {
+                    Spacer(Modifier.height(8.dp))
+                    ComposerSuggestPanel(
+                        trigger = activeTrigger,
+                        onPickMention = { user ->
+                            val (next, nextCursor) = applyComposerReplacement(field.text, activeTrigger, user.name)
+                            field = TextFieldValue(next, TextRange(nextCursor))
+                        },
+                        onPickTopic = { topic ->
+                            val (next, nextCursor) = applyComposerReplacement(field.text, activeTrigger, topic.title)
+                            field = TextFieldValue(next, TextRange(nextCursor))
+                        },
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                if (video != null) {
+                    VideoPreviewBlock(
+                        thumb = videoThumb,
+                        durationMs = videoDurationMs,
+                        onRemove = { video = null },
+                    )
+                } else if (images.isNotEmpty()) {
+                    ImagePickerGrid(images, onRemove = { uri -> images = images - uri }) {
+                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(88.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                                .clickable {
+                                    picker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(MiuixIcons.Image, "添加图片", Modifier.size(28.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(88.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                                .clickable {
+                                    videoPicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                    )
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(MiuixIcons.Play, "添加视频", Modifier.size(28.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "图片最多 9 张，视频限 1 个，二选一",
+                            fontSize = 12.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceSecondary,
                         )
-                    },
-                )
+                    }
                 }
-            }
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .imePadding()
-                .scrollEndHaptic()
-                .verticalScroll(pageScrollState)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        ) {
-            TextField(
-                value = field,
-                onValueChange = { field = it },
-                modifier = Modifier.fillMaxWidth().testTag("publish_input"),
-                label = "分享新鲜事…",
-                useLabelAsPlaceholder = true,
-                colors = TextFieldDefaults.textFieldColors(
-                    backgroundColor = androidx.compose.ui.graphics.Color.Transparent,
-                ),
-                minLines = 7,
-                maxLines = 14,
-            )
-            if (activeTrigger != null) {
-                Spacer(Modifier.height(8.dp))
-                ComposerSuggestPanel(
-                    trigger = activeTrigger,
-                    onPickMention = { user ->
-                        val (next, nextCursor) = applyComposerReplacement(field.text, activeTrigger, user.name)
-                        field = TextFieldValue(next, TextRange(nextCursor))
-                    },
-                    onPickTopic = { topic ->
-                        val (next, nextCursor) = applyComposerReplacement(field.text, activeTrigger, topic.title)
-                        field = TextFieldValue(next, TextRange(nextCursor))
-                    },
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            if (video != null) {
-                VideoPreviewBlock(
-                    thumb = videoThumb,
-                    durationMs = videoDurationMs,
-                    onRemove = { video = null },
-                )
-            } else if (images.isNotEmpty()) {
-                ImagePickerGrid(images, onRemove = { uri -> images = images - uri }) {
-                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }
-            } else {
+                Spacer(Modifier.height(14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(88.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
-                            .clickable {
-                                picker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(MiuixIcons.Image, "添加图片", Modifier.size(28.dp))
+                    ActionIcon(MiuixIcons.Image, "", onClick = {
+                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    })
+                    ActionIcon(MiboIcons.Emoji, "", onClick = { emojiOpen = true })
+                    ActionIcon(MiboIcons.At, "", onClick = { insertAtSelection("@") })
+                    ActionIcon(MiboIcons.Topic, "", onClick = { insertAtSelection("##", cursorBack = 1) })
+                    Spacer(Modifier.weight(1f))
+                    VisibilityPill(visibility = visibility) {
+                        visibilityDialog = true
                     }
-                    Spacer(Modifier.width(10.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(88.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
-                            .clickable {
-                                videoPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                                )
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(MiuixIcons.Play, "添加视频", Modifier.size(28.dp))
-                    }
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(
-                        "图片最多 9 张，视频限 1 个，二选一",
+                        "${field.text.length}",
                         fontSize = 12.sp,
                         color = MiuixTheme.colorScheme.onSurfaceSecondary,
                     )
                 }
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ActionIcon(MiuixIcons.Image, "", onClick = {
-                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                })
-                ActionIcon(MiboIcons.Emoji, "", onClick = { emojiOpen = true })
-                ActionIcon(MiboIcons.At, "", onClick = { insertAtSelection("@") })
-                ActionIcon(MiboIcons.Topic, "", onClick = { insertAtSelection("##", cursorBack = 1) })
-                Spacer(Modifier.weight(1f))
-                VisibilityPill(visibility = visibility) {
-                    visibilityDialog = true
+                if (hasMotion) {
+                    Spacer(Modifier.height(10.dp))
+                    SwitchPreference(
+                        checked = livePhoto,
+                        onCheckedChange = { livePhoto = it },
+                        title = "以实况图发布（实验）",
+                        summary = "静图与视频段分开上传后关联发布；试发时建议可见范围选「仅自己可见」",
+                    )
                 }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "${field.text.length}",
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                )
-            }
-            if (hasMotion) {
-                Spacer(Modifier.height(10.dp))
-                SwitchPreference(
-                    checked = livePhoto,
-                    onCheckedChange = { livePhoto = it },
-                    title = "以实况图发布（实验）",
-                    summary = "静图与视频段分开上传后关联发布；试发时建议可见范围选「仅自己可见」",
-                )
-            }
-            if (progress.isNotBlank()) {
-                Spacer(Modifier.height(10.dp))
-                Text(progress, fontSize = 13.sp, color = MiuixTheme.colorScheme.primary)
-            }
-            if (publishing) {
-                LoadingState()
-            }
-            if (error != null) {
-                Spacer(Modifier.height(10.dp))
-                Text(error!!, fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
+                if (progress.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(progress, fontSize = 13.sp, color = MiuixTheme.colorScheme.primary)
+                }
+                if (publishing) {
+                    LoadingState()
+                }
+                if (error != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(error!!, fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
+                }
             }
         }
     }

@@ -75,6 +75,7 @@ import java.net.URI
 import java.net.URLDecoder
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
+import com.mibo.app.ui.PageGlassBackdropHost
 
 private sealed interface ClientAuthStage {
     data object Credentials : ClientAuthStage
@@ -291,177 +292,179 @@ fun SmsLoginScreen(nav: NavState, addAccount: Boolean, relogin: String? = null) 
         stage = ClientAuthStage.Credentials
     }
 
-    Scaffold(
-        containerColor = pageContainerColor(),
-        topBar = {
-            PinnedBarDensity {
-                // 顶栏全模糊（2026-12-15 用户定，逐页不漏）：整幅玻璃材质，按钮悬浮其上。
-                AppBarSurface(modifier = Modifier.fillMaxWidth()) {
-                SmallTopAppBar(
-                    color = Color.Transparent,
-                    title = when {
-                        stage is ClientAuthStage.SafetyVerify -> "登录保护验证"
-                        stage is ClientAuthStage.WebVerify -> "安全验证"
-                        relogin != null -> "重新登录"
-                        addAccount -> "添加账号"
-                        else -> "登录"
-                    },
-                    navigationIcon = {
-                        if (stage != ClientAuthStage.Credentials || nav.stack.size > 1) {
-                            BackIconButton {
-                                if (stage != ClientAuthStage.Credentials) stage = ClientAuthStage.Credentials
-                                else nav.pop()
+    PageGlassBackdropHost {
+        Scaffold(
+            containerColor = pageContainerColor(),
+            topBar = {
+                PinnedBarDensity {
+                    // 顶栏全模糊（2026-12-15 用户定，逐页不漏）：整幅玻璃材质，按钮悬浮其上。
+                    AppBarSurface(modifier = Modifier.fillMaxWidth()) {
+                    SmallTopAppBar(
+                        color = Color.Transparent,
+                        title = when {
+                            stage is ClientAuthStage.SafetyVerify -> "登录保护验证"
+                            stage is ClientAuthStage.WebVerify -> "安全验证"
+                            relogin != null -> "重新登录"
+                            addAccount -> "添加账号"
+                            else -> "登录"
+                        },
+                        navigationIcon = {
+                            if (stage != ClientAuthStage.Credentials || nav.stack.size > 1) {
+                                BackIconButton {
+                                    if (stage != ClientAuthStage.Credentials) stage = ClientAuthStage.Credentials
+                                    else nav.pop()
+                                }
                             }
-                        }
-                    },
-                    actions = {
-                        if (stage is ClientAuthStage.WebVerify) {
-                            GlassCircleIconButton(
-                                icon = MiuixIcons.Refresh,
-                                contentDescription = "刷新验证页",
-                                glassLabel = "web_verify_reload_circle",
-                                onClick = { webVerifyReload?.invoke() },
-                                modifier = Modifier.testTag("web_verify_reload"),
-                            )
-                        }
-                    },
-                )
-                }
-            }
-        },
-    ) { padding ->
-        when (val current = stage) {
-            is ClientAuthStage.WebVerify -> {
-                key(current.url) {
-                    WebAltVerifyView(
-                        url = current.url,
-                        modifier = Modifier.fillMaxSize().padding(padding),
-                        onBindReload = { webVerifyReload = it },
-                        onAlt = { alt ->
-                            stage = ClientAuthStage.Credentials
-                            submitPassword(alt = alt)
                         },
-                        onBrowserClose = {
-                            stage = ClientAuthStage.Credentials
-                            submitPassword()
-                        },
-                        onWebCookie = { header, cookies ->
-                            stage = ClientAuthStage.Credentials
-                            finishFromWebVerifyCookie(header, cookies)
+                        actions = {
+                            if (stage is ClientAuthStage.WebVerify) {
+                                GlassCircleIconButton(
+                                    icon = MiuixIcons.Refresh,
+                                    contentDescription = "刷新验证页",
+                                    glassLabel = "web_verify_reload_circle",
+                                    onClick = { webVerifyReload?.invoke() },
+                                    modifier = Modifier.testTag("web_verify_reload"),
+                                )
+                            }
                         },
                     )
-                }
-            }
-
-            is ClientAuthStage.SafetyVerify -> {
-                val challenge = current.challenge
-                // 单号码触发登录保护时自动下发唯一一次短信验证码，无需多点一步。
-                LaunchedEffect(challenge.retcode) {
-                    if (challenge.phones.size == 1 && safetyNumber.isBlank() && cooldown == 0 && !sending) {
-                        sendSafetySms(challenge)
                     }
                 }
-                SafetyVerifyContent(
-                    modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 12.dp),
-                    challenge = challenge,
-                    selectedIdx = selectedPhoneIdx,
-                    onSelectPhone = { selectedPhoneIdx = it },
-                    smsCode = safetySmsCode,
-                    onSmsCodeChange = { safetySmsCode = it.filter { c -> c.isDigit() }.take(6) },
-                    sending = sending,
-                    logging = logging,
-                    cooldown = cooldown,
-                    hint = hint,
-                    onSend = { sendSafetySms(challenge) },
-                    onSubmit = { submitSafetySms(challenge) },
-                    onBack = { stage = ClientAuthStage.Credentials },
-                )
-            }
-
-            is ClientAuthStage.Captcha -> {
-                CaptchaVerifyContent(
-                    modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 12.dp),
-                    challenge = current.challenge,
-                    code = captchaCode,
-                    onCodeChange = { captchaCode = it.take(8) },
-                    logging = logging,
-                    hint = hint,
-                    onRefresh = { submitPassword() },
-                    onSubmit = { submitPassword(cpt = current.challenge.cpt, cptCode = captchaCode.trim()) },
-                    onBack = { stage = ClientAuthStage.Credentials },
-                )
-            }
-
-            ClientAuthStage.Credentials -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    if (!useDirectSms) {
-                        PasswordCredentialsSection(
-                            account = accountInput,
-                            onAccountChange = { accountInput = it },
-                            password = password,
-                            onPasswordChange = { password = it },
-                            logging = logging,
-                            onSubmit = { submitPassword() },
-                        )
-                    } else {
-                        DirectSmsSection(
-                            phone = directPhone,
-                            onPhoneChange = { directPhone = it.filter { c -> c.isDigit() }.take(11) },
-                            code = directCode,
-                            onCodeChange = { directCode = it.filter { c -> c.isDigit() }.take(6) },
-                            sending = sending,
-                            logging = logging,
-                            cooldown = cooldown,
-                            onSend = { sendDirectSms() },
-                            onSubmit = { submitDirectSms() },
+            },
+        ) { padding ->
+            when (val current = stage) {
+                is ClientAuthStage.WebVerify -> {
+                    key(current.url) {
+                        WebAltVerifyView(
+                            url = current.url,
+                            modifier = Modifier.fillMaxSize().padding(padding),
+                            onBindReload = { webVerifyReload = it },
+                            onAlt = { alt ->
+                                stage = ClientAuthStage.Credentials
+                                submitPassword(alt = alt)
+                            },
+                            onBrowserClose = {
+                                stage = ClientAuthStage.Credentials
+                                submitPassword()
+                            },
+                            onWebCookie = { header, cookies ->
+                                stage = ClientAuthStage.Credentials
+                                finishFromWebVerifyCookie(header, cookies)
+                            },
                         )
                     }
-                    if (hint.isNotBlank()) {
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = hint,
-                            fontSize = 12.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                        )
+                }
+
+                is ClientAuthStage.SafetyVerify -> {
+                    val challenge = current.challenge
+                    // 单号码触发登录保护时自动下发唯一一次短信验证码，无需多点一步。
+                    LaunchedEffect(challenge.retcode) {
+                        if (challenge.phones.size == 1 && safetyNumber.isBlank() && cooldown == 0 && !sending) {
+                            sendSafetySms(challenge)
+                        }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    SafetyVerifyContent(
+                        modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 12.dp),
+                        challenge = challenge,
+                        selectedIdx = selectedPhoneIdx,
+                        onSelectPhone = { selectedPhoneIdx = it },
+                        smsCode = safetySmsCode,
+                        onSmsCodeChange = { safetySmsCode = it.filter { c -> c.isDigit() }.take(6) },
+                        sending = sending,
+                        logging = logging,
+                        cooldown = cooldown,
+                        hint = hint,
+                        onSend = { sendSafetySms(challenge) },
+                        onSubmit = { submitSafetySms(challenge) },
+                        onBack = { stage = ClientAuthStage.Credentials },
+                    )
+                }
+
+                is ClientAuthStage.Captcha -> {
+                    CaptchaVerifyContent(
+                        modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 12.dp),
+                        challenge = current.challenge,
+                        code = captchaCode,
+                        onCodeChange = { captchaCode = it.take(8) },
+                        logging = logging,
+                        hint = hint,
+                        onRefresh = { submitPassword() },
+                        onSubmit = { submitPassword(cpt = current.challenge.cpt, cptCode = captchaCode.trim()) },
+                        onBack = { stage = ClientAuthStage.Credentials },
+                    )
+                }
+
+                ClientAuthStage.Credentials -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
-                        TextButton(
-                            text = if (useDirectSms) "账号密码登录" else "验证码登录",
-                            onClick = {
-                                useDirectSms = !useDirectSms
-                                hint = if (relogin != null) "请重新登录「$relogin」" else ""
-                            },
-                            modifier = Modifier.weight(1f).testTag("sms_toggle_mode"),
-                        )
-                        TextButton(
-                            text = "网页登录",
-                            onClick = {
-                                val prev = nav.stack.dropLast(1).lastOrNull()?.route
-                                if (prev is Route.Login) nav.pop()
-                                else nav.push(Route.Login(addAccount = addAccount, fresh = true, relogin = relogin))
-                            },
-                            modifier = Modifier.weight(1f).testTag("sms_to_web"),
-                        )
-                    }
-                    if (!addAccount && nav.stack.size == 1) {
-                        Spacer(Modifier.height(4.dp))
-                        TextButton(
-                            text = "不登录，纯本地浏览",
-                            onClick = {
-                                App.repo.enterLocalMode()
-                                nav.reset(Route.Main)
-                            },
-                            modifier = Modifier.align(Alignment.CenterHorizontally).testTag("login_local_mode"),
-                        )
+                        if (!useDirectSms) {
+                            PasswordCredentialsSection(
+                                account = accountInput,
+                                onAccountChange = { accountInput = it },
+                                password = password,
+                                onPasswordChange = { password = it },
+                                logging = logging,
+                                onSubmit = { submitPassword() },
+                            )
+                        } else {
+                            DirectSmsSection(
+                                phone = directPhone,
+                                onPhoneChange = { directPhone = it.filter { c -> c.isDigit() }.take(11) },
+                                code = directCode,
+                                onCodeChange = { directCode = it.filter { c -> c.isDigit() }.take(6) },
+                                sending = sending,
+                                logging = logging,
+                                cooldown = cooldown,
+                                onSend = { sendDirectSms() },
+                                onSubmit = { submitDirectSms() },
+                            )
+                        }
+                        if (hint.isNotBlank()) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = hint,
+                                fontSize = 12.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            TextButton(
+                                text = if (useDirectSms) "账号密码登录" else "验证码登录",
+                                onClick = {
+                                    useDirectSms = !useDirectSms
+                                    hint = if (relogin != null) "请重新登录「$relogin」" else ""
+                                },
+                                modifier = Modifier.weight(1f).testTag("sms_toggle_mode"),
+                            )
+                            TextButton(
+                                text = "网页登录",
+                                onClick = {
+                                    val prev = nav.stack.dropLast(1).lastOrNull()?.route
+                                    if (prev is Route.Login) nav.pop()
+                                    else nav.push(Route.Login(addAccount = addAccount, fresh = true, relogin = relogin))
+                                },
+                                modifier = Modifier.weight(1f).testTag("sms_to_web"),
+                            )
+                        }
+                        if (!addAccount && nav.stack.size == 1) {
+                            Spacer(Modifier.height(4.dp))
+                            TextButton(
+                                text = "不登录，纯本地浏览",
+                                onClick = {
+                                    App.repo.enterLocalMode()
+                                    nav.reset(Route.Main)
+                                },
+                                modifier = Modifier.align(Alignment.CenterHorizontally).testTag("login_local_mode"),
+                            )
+                        }
                     }
                 }
             }

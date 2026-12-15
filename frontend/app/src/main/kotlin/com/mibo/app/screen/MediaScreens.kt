@@ -272,6 +272,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
 
 private const val MaxZoom = 5f
 private const val DoubleTapZoom = 2.5f
@@ -620,6 +622,8 @@ fun ImageViewerScreen(
     }
 
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
 
     Box(
         Modifier
@@ -647,7 +651,8 @@ fun ImageViewerScreen(
             userScrollEnabled = urls.size > 1,
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdropIf(blurEffectsEnabled(), backdrop),
+                .layerBackdropIf(blurEffectsEnabled(), backdrop)
+                .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier),
         ) { page ->
             // Only the visible page decodes at full resolution; preloading neighbours that way
             // would hold several full-size bitmaps at once.
@@ -702,7 +707,10 @@ fun ImageViewerScreen(
         }
 
         if (chrome) {
-            CompositionLocalProvider(LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null) {
+            CompositionLocalProvider(
+                LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null,
+                LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
+            ) {
                 // The bar is up now, so its inset is real; the cutout still has to be unioned in
                 // for landscape and for devices that report them separately.
                 val topInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout)

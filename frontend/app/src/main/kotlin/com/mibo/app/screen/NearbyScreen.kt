@@ -85,6 +85,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
+import com.mibo.app.ui.LocalLiquidBackdrop
 
 @Composable
 fun NearbyScreen(nav: NavState) {
@@ -101,6 +104,8 @@ fun NearbyScreen(nav: NavState) {
     var permissionTick by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
 
     // 换一次坐标换一个流：同城页的翻页游标里带着本次定位的经纬度，跨坐标续爬会串城。
@@ -171,6 +176,7 @@ fun NearbyScreen(nav: NavState) {
             Modifier
                 .fillMaxSize()
                 .layerBackdropIf(blurEffectsEnabled(), backdrop)
+                .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
                 .background(pageContainerColor())
        ) {
             CompositionLocalProvider(LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null) {
@@ -233,6 +239,7 @@ fun NearbyScreen(nav: NavState) {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
        ) {
             PinnedBarDensity {
                 AppBarSurface(

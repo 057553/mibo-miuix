@@ -83,6 +83,9 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
+import com.mibo.app.ui.LocalLiquidBackdrop
 
 /** Keeps the existing feed's request serialization, refresh and duplicate filtering. */
 class SuperTopicStore(
@@ -132,6 +135,8 @@ fun SuperTopicScreen(nav: NavState, containerId: String, fallbackUrl: String) {
     val defaultStore = storeFor(defaultTab)
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabs.size })
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val blur = blurEffectsEnabled()
     val density = LocalDensity.current
     val horizontalPadding = searchHorizontalPadding()
@@ -182,6 +187,7 @@ fun SuperTopicScreen(nav: NavState, containerId: String, fallbackUrl: String) {
             Modifier
                 .fillMaxSize()
                 .layerBackdropIf(blur, backdrop)
+                .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
                 .background(pageContainerColor()),
         ) {
             CompositionLocalProvider(LocalBackdrop provides if (blur) backdrop else null) {
@@ -373,6 +379,7 @@ fun SuperTopicScreen(nav: NavState, containerId: String, fallbackUrl: String) {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blur) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             PinnedBarDensity {
                 val barDensity = LocalDensity.current

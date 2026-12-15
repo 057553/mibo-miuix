@@ -66,6 +66,9 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
+import com.mibo.app.ui.LocalLiquidBackdrop
 
 private data class UpstreamRef(
     val title: String,
@@ -127,6 +130,8 @@ fun AboutScreen(nav: NavState) {
     val pageColor = pageContainerColor()
     val blurEffects = blurEffectsEnabled()
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
     val listState = rememberLazyListState()
 
@@ -135,6 +140,7 @@ fun AboutScreen(nav: NavState) {
             Modifier
                 .fillMaxSize()
                 .layerBackdropIf(blurEffects, backdrop)
+                .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
                 .background(pageColor),
         ) {
             LazyColumn(
@@ -214,6 +220,7 @@ fun AboutScreen(nav: NavState) {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffects) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             PinnedBarDensity {
                 AppBarSurface(

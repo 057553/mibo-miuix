@@ -102,6 +102,10 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
+import com.mibo.app.ui.LocalLiquidBackdrop
+import com.mibo.app.ui.PageGlassBackdropHost
 
 private fun formatStamp(millis: Long): String =
     SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(millis))
@@ -115,58 +119,60 @@ fun DraftsScreen(nav: NavState) {
         if (current is Route.Drafts) drafts = App.store.drafts()
     }
 
-    Scaffold(
-        containerColor = pageContainerColor(),
-        topBar = {
-            PinnedBarDensity {
-                // 顶栏全模糊（2026-12-15 用户定，逐页不漏）：整幅玻璃材质，按钮悬浮其上。
-                AppBarSurface(modifier = Modifier.fillMaxWidth()) {
-                SmallTopAppBar(
-                    color = Color.Transparent,
-                    title = "草稿",
-                    navigationIcon = { BackIconButton { nav.pop() } },
-               )
+    PageGlassBackdropHost {
+        Scaffold(
+            containerColor = pageContainerColor(),
+            topBar = {
+                PinnedBarDensity {
+                    // 顶栏全模糊（2026-12-15 用户定，逐页不漏）：整幅玻璃材质，按钮悬浮其上。
+                    AppBarSurface(modifier = Modifier.fillMaxWidth()) {
+                    SmallTopAppBar(
+                        color = Color.Transparent,
+                        title = "草稿",
+                        navigationIcon = { BackIconButton { nav.pop() } },
+                   )
+                    }
                 }
-            }
-        },
-   ) { padding ->
-        val listState = rememberLazyListState()
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().scrollEndHaptic().padding(padding),
-            contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 12.dp + navBottomPadding()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-       ) {
-            if (drafts.isEmpty()) {
-                item { EmptyState("没有草稿") }
-            }
-            itemsIndexed(drafts, key = { _, draft -> draft.time }) { index, draft ->
-                Card(
-                    modifier = Modifier.fillMaxWidth().testTag("draft_row_$index"),
-                    cornerRadius = CardDefaults.CornerRadius,
-                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                    onClick = {
-                        App.store.removeDraft(draft.time)
-                        drafts = App.store.drafts()
-                        nav.push(Route.Publish(draft.text))
-                    },
-               ) {
-                    Text(draft.text, fontSize = 14.sp, maxLines = 4)
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            formatStamp(draft.time),
-                            fontSize = 11.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                            modifier = Modifier.weight(1f),
-                       )
-                        IconButton(
-                            onClick = {
-                                App.store.removeDraft(draft.time)
-                                drafts = App.store.drafts()
-                            },
-                       ) {
-                            Icon(MiuixIcons.Delete, "删除", Modifier.size(20.dp))
+            },
+       ) { padding ->
+            val listState = rememberLazyListState()
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().scrollEndHaptic().padding(padding),
+                contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 12.dp + navBottomPadding()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+           ) {
+                if (drafts.isEmpty()) {
+                    item { EmptyState("没有草稿") }
+                }
+                itemsIndexed(drafts, key = { _, draft -> draft.time }) { index, draft ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth().testTag("draft_row_$index"),
+                        cornerRadius = CardDefaults.CornerRadius,
+                        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        onClick = {
+                            App.store.removeDraft(draft.time)
+                            drafts = App.store.drafts()
+                            nav.push(Route.Publish(draft.text))
+                        },
+                   ) {
+                        Text(draft.text, fontSize = 14.sp, maxLines = 4)
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                formatStamp(draft.time),
+                                fontSize = 11.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                                modifier = Modifier.weight(1f),
+                           )
+                            IconButton(
+                                onClick = {
+                                    App.store.removeDraft(draft.time)
+                                    drafts = App.store.drafts()
+                                },
+                           ) {
+                                Icon(MiuixIcons.Delete, "删除", Modifier.size(20.dp))
+                            }
                         }
                     }
                 }
@@ -203,10 +209,12 @@ fun HistoryScreen(nav: NavState) {
     val pageColor = pageContainerColor()
     // 顶栏玻璃要有东西可采样：把列表录进 backdrop，顶栏浮在上面做渐变模糊。
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
 
     Box(Modifier.fillMaxSize().background(pageColor)) {
-        Box(Modifier.fillMaxSize().layerBackdropIf(blurEffectsEnabled(), backdrop).background(pageColor)) {
+        Box(Modifier.fillMaxSize().layerBackdropIf(blurEffectsEnabled(), backdrop).then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier).background(pageColor)) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().scrollEndHaptic(),
                 state = listState,
@@ -249,6 +257,7 @@ fun HistoryScreen(nav: NavState) {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blurEffectsEnabled()) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
        ) {
             PinnedBarDensity {
             AppBarSurface(
@@ -405,157 +414,159 @@ fun AccountsScreen(nav: NavState) {
     var renewing by remember { mutableStateOf(false) }
     val screenScope = rememberCoroutineScope()
 
-    Scaffold(
-        containerColor = pageContainerColor(),
-        topBar = {
-            PinnedBarDensity {
-                // 顶栏全模糊（2026-12-15 用户定，逐页不漏）：整幅玻璃材质，按钮悬浮其上。
-                AppBarSurface(modifier = Modifier.fillMaxWidth()) {
-                SmallTopAppBar(
-                    color = Color.Transparent,
-                    title = "账号管理",
-                    navigationIcon = { BackIconButton { nav.pop() } },
-                    actions = {
-                        IconButton(
-                            onClick = {
-                                val active = App.repo.session
-                                val hasGsid = active?.loginType == com.mibo.app.data.LOGIN_TYPE_CLIENT &&
-                                    active.gsid.isNotBlank()
-                                if (hasGsid) {
-                                    renewing = true
-                                    App.toast("正在刷新…")
-                                    screenScope.launch {
-                                        try {
-                                            val err = App.repo.refreshClientSessionNow()
-                                            if (err == null) {
-                                                accounts = App.store.accounts()
-                                                currentUid = App.repo.takeUnless { it.guest }?.session?.uid
-                                                currentCookie = if (App.repo.guest) null else App.repo.cookie()
+    PageGlassBackdropHost {
+        Scaffold(
+            containerColor = pageContainerColor(),
+            topBar = {
+                PinnedBarDensity {
+                    // 顶栏全模糊（2026-12-15 用户定，逐页不漏）：整幅玻璃材质，按钮悬浮其上。
+                    AppBarSurface(modifier = Modifier.fillMaxWidth()) {
+                    SmallTopAppBar(
+                        color = Color.Transparent,
+                        title = "账号管理",
+                        navigationIcon = { BackIconButton { nav.pop() } },
+                        actions = {
+                            IconButton(
+                                onClick = {
+                                    val active = App.repo.session
+                                    val hasGsid = active?.loginType == com.mibo.app.data.LOGIN_TYPE_CLIENT &&
+                                        active.gsid.isNotBlank()
+                                    if (hasGsid) {
+                                        renewing = true
+                                        App.toast("正在刷新…")
+                                        screenScope.launch {
+                                            try {
+                                                val err = App.repo.refreshClientSessionNow()
+                                                if (err == null) {
+                                                    accounts = App.store.accounts()
+                                                    currentUid = App.repo.takeUnless { it.guest }?.session?.uid
+                                                    currentCookie = if (App.repo.guest) null else App.repo.cookie()
+                                                }
+                                                App.toast(
+                                                    err?.let { "刷新失败：$it" }
+                                                        ?: "已刷新",
+                                               )
+                                            } finally {
+                                                renewing = false
                                             }
-                                            App.toast(
-                                                err?.let { "刷新失败：$it" }
-                                                    ?: "已刷新",
-                                           )
-                                        } finally {
-                                            renewing = false
                                         }
+                                    } else {
+                                        val currentName = accounts.firstOrNull { it.uid == active?.uid }?.name
+                                        nav.push(Route.SmsLogin(addAccount = true, relogin = currentName))
                                     }
-                                } else {
-                                    val currentName = accounts.firstOrNull { it.uid == active?.uid }?.name
-                                    nav.push(Route.SmsLogin(addAccount = true, relogin = currentName))
-                                }
-                            },
-                            enabled = !renewing,
-                            modifier = Modifier.testTag("accounts_renew"),
-                       ) {
-                            Icon(MiuixIcons.Refresh, "刷新账号状态", Modifier.size(24.dp))
-                        }
-                        IconButton(
-                            onClick = { nav.push(Route.SmsLogin(addAccount = true)) },
-                       ) {
-                            Icon(MiuixIcons.Add, "添加账号", Modifier.size(24.dp))
-                        }
-                    },
-               )
-                }
-            }
-        },
-   ) { padding ->
-        val listState = rememberLazyListState()
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().scrollEndHaptic().padding(padding),
-            contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 12.dp + navBottomPadding()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-       ) {
-            if (accounts.isEmpty()) {
-                item { EmptyState("还没有保存的账号") }
-            } else {
-                item {
-                    Text(
-                        "长按账号可重新登录或删除",
-                        fontSize = 12.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                        modifier = Modifier.padding(horizontal = 4.dp),
+                                },
+                                enabled = !renewing,
+                                modifier = Modifier.testTag("accounts_renew"),
+                           ) {
+                                Icon(MiuixIcons.Refresh, "刷新账号状态", Modifier.size(24.dp))
+                            }
+                            IconButton(
+                                onClick = { nav.push(Route.SmsLogin(addAccount = true)) },
+                           ) {
+                                Icon(MiuixIcons.Add, "添加账号", Modifier.size(24.dp))
+                            }
+                        },
                    )
+                    }
                 }
-            }
-            itemsIndexed(accounts, key = { _, account -> account.uid }) { index, account ->
-                val current = isCurrentAccount(account, currentUid, currentCookie, App.repo.guest)
-                val name = account.name.ifBlank { "微博账号" }
-                var rowBounds by remember { mutableStateOf(Rect.Zero) }
-                Row(
-                    modifier = Modifier
-                        .animateItem(fadeInSpec = null, placementSpec = HistoryPlacementSpec, fadeOutSpec = null)
-                        .testTag("account_row_$index")
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(CardDefaults.CornerRadius))
-                        .background(CardDefaults.defaultColors().color)
-                        .onGloballyPositioned { coordinates ->
-                            val pos = coordinates.positionInWindow()
-                            rowBounds = Rect(
-                                pos.x,
-                                pos.y,
-                                pos.x + coordinates.size.width.toFloat(),
-                                pos.y + coordinates.size.height.toFloat(),
-                           )
-                        }
-                        .combinedClickable(
-                            onClick = {
-                                App.repo.switchAccount(account)
-                                currentUid = account.uid
-                                currentCookie = account.cookie
-                                nav.reset(Route.Main)
-                            },
-                            onLongClick = {
-                                App.showGlassMenu(
-                                    rowBounds,
-                                    listOf(
-                                        App.GlassMenuItem(
-                                            text = "重新登录",
-                                            icon = MiuixIcons.Refresh,
-                                            onClick = {
-                                                nav.push(Route.SmsLogin(addAccount = true, relogin = name))
-                                            },
-                                       ),
-                                        App.GlassMenuItem(
-                                            text = "删除",
-                                            danger = true,
-                                            onClick = { pendingDelete = account },
-                                       ),
-                                   ),
-                               )
-                            },
+            },
+       ) { padding ->
+            val listState = rememberLazyListState()
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().scrollEndHaptic().padding(padding),
+                contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 12.dp + navBottomPadding()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+           ) {
+                if (accounts.isEmpty()) {
+                    item { EmptyState("还没有保存的账号") }
+                } else {
+                    item {
+                        Text(
+                            "长按账号可重新登录或删除",
+                            fontSize = 12.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                            modifier = Modifier.padding(horizontal = 4.dp),
                        )
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-               ) {
-                    Avatar(account.avatar, 40.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                name,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
-                           )
-                            if (current) {
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    "当前",
-                                    fontSize = 10.sp,
-                                    color = MiuixTheme.colorScheme.onPrimary,
-                                    modifier = Modifier
-                                        .background(MiuixTheme.colorScheme.primary, CircleShape)
-                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                    }
+                }
+                itemsIndexed(accounts, key = { _, account -> account.uid }) { index, account ->
+                    val current = isCurrentAccount(account, currentUid, currentCookie, App.repo.guest)
+                    val name = account.name.ifBlank { "微博账号" }
+                    var rowBounds by remember { mutableStateOf(Rect.Zero) }
+                    Row(
+                        modifier = Modifier
+                            .animateItem(fadeInSpec = null, placementSpec = HistoryPlacementSpec, fadeOutSpec = null)
+                            .testTag("account_row_$index")
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(CardDefaults.CornerRadius))
+                            .background(CardDefaults.defaultColors().color)
+                            .onGloballyPositioned { coordinates ->
+                                val pos = coordinates.positionInWindow()
+                                rowBounds = Rect(
+                                    pos.x,
+                                    pos.y,
+                                    pos.x + coordinates.size.width.toFloat(),
+                                    pos.y + coordinates.size.height.toFloat(),
                                )
                             }
+                            .combinedClickable(
+                                onClick = {
+                                    App.repo.switchAccount(account)
+                                    currentUid = account.uid
+                                    currentCookie = account.cookie
+                                    nav.reset(Route.Main)
+                                },
+                                onLongClick = {
+                                    App.showGlassMenu(
+                                        rowBounds,
+                                        listOf(
+                                            App.GlassMenuItem(
+                                                text = "重新登录",
+                                                icon = MiuixIcons.Refresh,
+                                                onClick = {
+                                                    nav.push(Route.SmsLogin(addAccount = true, relogin = name))
+                                                },
+                                           ),
+                                            App.GlassMenuItem(
+                                                text = "删除",
+                                                danger = true,
+                                                onClick = { pendingDelete = account },
+                                           ),
+                                       ),
+                                   )
+                                },
+                           )
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                   ) {
+                        Avatar(account.avatar, 40.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    name,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                               )
+                                if (current) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        "当前",
+                                        fontSize = 10.sp,
+                                        color = MiuixTheme.colorScheme.onPrimary,
+                                        modifier = Modifier
+                                            .background(MiuixTheme.colorScheme.primary, CircleShape)
+                                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                                   )
+                                }
+                            }
+                            Text(
+                                "UID ${account.uid}",
+                                fontSize = 11.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                           )
                         }
-                        Text(
-                            "UID ${account.uid}",
-                            fontSize = 11.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                       )
                     }
                 }
             }

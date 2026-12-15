@@ -86,6 +86,11 @@ import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
+import com.mibo.app.ui.LocalLiquidBackdrop
+import com.mibo.app.ui.coolBarGlassPanel
+import com.mibo.app.ui.liquidGlassActive
 
 class SuperTopicSearchStore(
     private val loader: suspend (String) -> List<TopicItem> = { query ->
@@ -156,13 +161,19 @@ class SuperTopicSearchStore(
 private fun normalizedTopicName(name: String): String =
     name.trim().trim('#').trim().removeSuffix("[超话]").removeSuffix("超话").trim().lowercase()
 
-/** 柔光玻璃胶囊：有采样层时用整块玻璃（与返回钮、播放器胶囊同一套材质），否则回退实色填充。 */
+/**
+ * 柔光玻璃胶囊：有采样层时用整块玻璃（与返回钮、播放器胶囊同一套材质），否则回退实色填充。
+ * 液态开且本页录了 Kyant backdrop 时走折射面板（顶栏下搜索行与搜索钮）；
+ * 列表行在录制层内拿不到液态通道，保持原样不自采样。
+ */
 @Composable
 private fun Modifier.softGlassCapsule(radius: Dp): Modifier {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val backdrop = LocalBackdrop.current
     val shape = RoundedCornerShape(radius)
-    return if (blurEffectsEnabled() && backdrop != null) {
+    return if (liquidGlassActive(LocalLiquidBackdrop.current) && backdrop != null) {
+        this.coolBarGlassPanel(backdrop, isDark, radius)
+    } else if (blurEffectsEnabled() && backdrop != null) {
         this.glassPanel(
             backdrop = backdrop,
             shape = GlassShape(radius),
@@ -216,6 +227,8 @@ fun TopicScreen(nav: NavState, initial: String = "") {
     var searchJob by remember { mutableStateOf<Job?>(null) }
     val listState = rememberLazyListState()
     val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
     val blur = blurEffectsEnabled()
     // 已关注超话与统一状态 store：签到 / 关注 / 置顶都读 store，
     // 列表页与详情页共享同一份，不再各页自持。
@@ -289,6 +302,7 @@ fun TopicScreen(nav: NavState, initial: String = "") {
 
     Box(Modifier.fillMaxSize().background(pageContainerColor())) {
         Box(Modifier.fillMaxSize().layerBackdropIf(blur, backdrop)) {
+        .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
           PullToRefresh(
             isRefreshing = refreshing,
             onRefresh = {
@@ -422,6 +436,7 @@ fun TopicScreen(nav: NavState, initial: String = "") {
 
         CompositionLocalProvider(
             LocalBackdrop provides if (blur) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
                 PinnedBarDensity {
