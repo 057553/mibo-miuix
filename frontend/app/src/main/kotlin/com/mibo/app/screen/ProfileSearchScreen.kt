@@ -151,8 +151,11 @@ fun ProfileSearchScreen(nav: NavState, uid: String) {
     }
 
     Box(Modifier.fillMaxSize().background(pageContainerColor())) {
-        Box(Modifier.fillMaxSize().layerBackdropIf(blurEffectsEnabled(), backdrop)) {
-        .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
+        Box(
+            Modifier.fillMaxSize()
+                .layerBackdropIf(blurEffectsEnabled(), backdrop)
+                .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier),
+        ) {
             Column(Modifier.fillMaxSize()) {
                 Spacer(Modifier.height(topBarHeight))
                 Box(

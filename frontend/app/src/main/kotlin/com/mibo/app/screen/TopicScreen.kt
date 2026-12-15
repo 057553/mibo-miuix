@@ -301,8 +301,11 @@ fun TopicScreen(nav: NavState, initial: String = "") {
     }
 
     Box(Modifier.fillMaxSize().background(pageContainerColor())) {
-        Box(Modifier.fillMaxSize().layerBackdropIf(blur, backdrop)) {
-        .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
+        Box(
+            Modifier.fillMaxSize()
+                .layerBackdropIf(blur, backdrop)
+                .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier),
+        ) {
           PullToRefresh(
             isRefreshing = refreshing,
             onRefresh = {
