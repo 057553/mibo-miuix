@@ -553,7 +553,11 @@ private fun RouteLayer(
         .fillMaxSize()
         .zIndex(if (isTop) 2f else 1f)
         .then(
-            if (isTop) {
+            // 全屏 tap 拦截只在顶层页驻留/入场时挂：它位于 graphicsLayer 之外，
+            // 命中区不随页面位移，退场时若还挂着，页面明明已滑出、落位后起手
+            // 的第一次滑动仍会被这一层整段绑定吞掉。退场即摘掉，命中按页面
+            // 实际位置落到下层列表（落位线提前移除见 Nav.SlideExitLandedProgress）。
+            if (isTop && !entry.exiting) {
                 Modifier.pointerInput(Unit) { detectTapGestures { } }
             } else {
                 Modifier

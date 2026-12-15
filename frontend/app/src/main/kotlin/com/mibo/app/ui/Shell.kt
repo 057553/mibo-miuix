@@ -208,6 +208,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -2459,6 +2460,15 @@ fun FloatingBottomBar(
         // 拖动速度拉伸量，绘制层读取；非拖动时由落位弹簧速度在绘制层现算。
         val dragStretch = remember { mutableFloatStateOf(0f) }
         val barScope = rememberCoroutineScope()
+        // bottomBarSwipeSelect 的 pointerInput 只以 itemCount 为 key，回调里
+        // 直接捕获的 selectedPos/primaryItems 是首次组合的陈旧值：先点按切过
+        // 页、再滑动松手时，结算会拿旧选中位判断，指示胶囊就卡在半路。
+        // 一律经 rememberUpdatedState 读最新值（settleItem 同理已是此法）。
+        val selectedPosNow by rememberUpdatedState(selectedPos)
+        val primaryItemsNow by rememberUpdatedState(primaryItems)
+        // 松手结算动画的 Job：结算完再核对一次真实选中位，兜住激活被门控
+        // （如搜索面板盖住时点按空转）导致预期落点与真实选中位不一致的情况。
+        val settleJob = remember { mutableStateOf<Job?>(null) }
         LaunchedEffect(selectedPos) {
             if (selectedPos >= 0 && !dragging) {
                 indicatorPos.animateTo(
@@ -2479,6 +2489,9 @@ fun FloatingBottomBar(
                 val dt = ((now - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
                 lastNanos = now
                 val target = dragTarget.floatValue
+                // 松手后 dragging 已翻 false：本协程取消是异步的，残帧若再
+                // snapTo 会把刚启动的结算 animateTo 顶掉，胶囊卡在半路。
+                if (!dragging) break
                 if (!target.isNaN()) {
                     val accel = 1500f * (target - pos) - 69.7f * vel
                     vel += accel * dt
@@ -2486,6 +2499,19 @@ fun FloatingBottomBar(
                     dragStretch.floatValue = (abs(vel) * 0.10f).coerceAtMost(0.45f)
                     indicatorPos.snapTo(pos)
                 }
+            }
+        }
+        // 结算兜底：拖动结束且结算动画跑完后，若胶囊位置与真实选中位对不上
+        // （激活被门控、或落点是非页签动作项），再弹簧归位到真实选中位。
+        LaunchedEffect(dragging) {
+            if (dragging) return@LaunchedEffect
+            settleJob.value?.join()
+            val pos = selectedPosNow
+            if (pos >= 0 && abs(indicatorPos.value - pos.toFloat()) > 0.01f) {
+                indicatorPos.animateTo(
+                    pos.toFloat(),
+                    spring(dampingRatio = 0.72f, stiffness = 300f),
+                )
             }
         }
         val indicatorAlpha by animateFloatAsState(
@@ -2540,23 +2566,35 @@ fun FloatingBottomBar(
                         if (!dragging) dragging = true
                     },
                     onDragEnd = { target ->
-                        dragging = false
                         dragTarget.floatValue = Float.NaN
                         dragStretch.floatValue = 0f
-                        // 取消/滑出、或落回原选中项：弹回原位；落到新项则等
-                        // selectedPos 变化的弹簧落位，避免先回退再前进。
-                        if ((target == null || target == selectedPos) && selectedPos >= 0) {
-                            barScope.launch {
+                        // 松手一律当场结算到预期落位，不再等 selectedPos 变化：
+                        // 落到搜索/发布等非页签项时 tab 不变（搜索只切回微博页），
+                        // selectedPos 不变则旧逻辑无人收尾，胶囊卡在拖动位置。
+                        // 预期落位：页签项→落点本身；搜索→微博项位置（激活会
+                        // 切回微博页）；其余动作项/取消/滑出→原选中位。真实选中
+                        // 位若与预期不符，结算兜底协程会再归位一次。
+                        val itemsNow = primaryItemsNow
+                        val settlePos = when (target?.let { itemsNow.getOrNull(it) }) {
+                            BottomBarItem.Feed, BottomBarItem.Messages,
+                            BottomBarItem.Profile -> target ?: selectedPosNow
+                            BottomBarItem.Search -> itemsNow.indexOf(BottomBarItem.Feed)
+                                .takeIf { it >= 0 } ?: selectedPosNow
+                            else -> selectedPosNow
+                        }
+                        if (settlePos >= 0) {
+                            settleJob.value = barScope.launch {
                                 indicatorPos.animateTo(
-                                    selectedPos.toFloat(),
+                                    settlePos.toFloat(),
                                     spring(dampingRatio = 0.72f, stiffness = 300f),
                                 )
                             }
                         }
+                        dragging = false
                     },
                     onActivate = { index ->
                         // 与胶囊三项各自的 onClick 一一对应，滑停松手与点按完全相同。
-                        primaryItems.getOrNull(index)?.let { settleItem(it) }
+                        primaryItemsNow.getOrNull(index)?.let { settleItem(it) }
                     },
                 ),
                 verticalAlignment = Alignment.CenterVertically,

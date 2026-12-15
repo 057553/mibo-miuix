@@ -51,6 +51,14 @@ val ExpandRevealSpring: AnimationSpec<Float> = RouteSlideSpring
 internal const val ImageExitLandedProgress = 0.04f
 
 /**
+ * 推入页退场落位线：progress 降到此值时页面只剩约 2% 宽的右缘残影、列表视差与
+ * 压暗也基本归零，视觉上已经落位。退场 entry 若等弹簧数学终点（阈值 0.0005，
+ * 约 0.5s）才移除，落位后起手的第一次滑动会被退场层整段吞掉（v1.98 同类问题
+ * 在推入式转场上的复发）；到落位线即停弹簧、提前移除，输入解锁与残尾解耦。
+ */
+internal const val SlideExitLandedProgress = 0.02f
+
+/**
  * The viewer's own growth out of a thumbnail and back into it. Both ways run at the same rate:
  * a shorter way back read as the picture snapping shut instead of folding away.
  */
@@ -308,6 +316,17 @@ class NavState {
                             animationSpec = RouteSlideSpring,
                             initialVelocity = initialProgressVelocity,
                         )
+                    }
+                    // 落位即放行（同图片页 watcher）：progress 到落位线就停掉
+                    // progress 与 offset 两条动画，coroutineScope 随即退出、
+                    // entry 提前移除，返回后第一次滑动不再被退场层吞掉。
+                    launch {
+                        withFrameNanos { }
+                        while (entry.progress.value > SlideExitLandedProgress) {
+                            withFrameNanos { }
+                        }
+                        entry.progress.stop()
+                        entry.offset.stop()
                     }
                 }
                 if (hasFlingOffset) {
