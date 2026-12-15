@@ -234,6 +234,11 @@ class Settings(context: Context) {
     var fontScale by mutableFloatStateOf(sp.getFloat("font_scale", 1f).coerceIn(0.8f, 1.2f))
         private set
 
+    // 莫奈风格：0 经典2021, 1 表现2025, 2 鲜艳, 3 保真, 4 内容, 5 中性, 6 单色, 7 彩虹, 8 果盘
+    // 默认表现2025；已存 accent_mode 的老用户保持所选不变
+    var accentMode by mutableIntStateOf(sp.getInt("accent_mode", 1).coerceIn(0, 8))
+        private set
+
     /** 「我」页入口及一级设置选项图标配色样式。 */
 
     var mainTab by mutableIntStateOf(sp.getInt("main_tab", 0))
@@ -1085,6 +1090,17 @@ class Settings(context: Context) {
     fun cycleDarkMode(): Int {
         val next = (darkMode + 1) % 3
         applyDarkMode(next)
+        return next
+    }
+
+    fun applyAccentMode(value: Int) {
+        accentMode = value.coerceIn(0, 8)
+        sp.edit().putInt("accent_mode", accentMode).apply()
+    }
+
+    fun cycleAccentMode(): Int {
+        val next = (accentMode + 1) % 9
+        applyAccentMode(next)
         return next
     }
 }
