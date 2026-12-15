@@ -168,23 +168,19 @@ fun rememberListScrollFraction(listState: LazyListState): () -> Float {
 
 
 /**
- * 材质层尺寸：默认铺满（让出状态栏）；[statusBarOnly] 时只覆盖状态栏区域本身；
- * [fullBar] 时铺满整幅顶栏（含状态栏），三套主题共用同一范围。
+ * 材质层尺寸：恒铺满整幅顶栏（2026-12-15 用户定：直接做全模糊，
+ * 推翻同日「只留按钮去带」版）。状态栏区+标题行整幅玻璃模糊材质，
+ * 返回/标题/搜索等按钮悬浮其上（按钮自身玻璃质感不变），
+ * 内容滚到顶栏下方整幅被模糊。三套主题共用同一范围。
+ * [statusBarTop]/[statusBarOnly]/[fullBar] 为旧调用点兼容参数，
+ * 现已无区别、不再决定范围。
  */
 private fun BoxScope.materialLayerSize(
-    statusBarTop: Dp,
-    statusBarOnly: Boolean,
-    fullBar: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") statusBarTop: Dp,
+    @Suppress("UNUSED_PARAMETER") statusBarOnly: Boolean,
+    @Suppress("UNUSED_PARAMETER") fullBar: Boolean = false,
 ): Modifier =
-    if (fullBar) {
-        Modifier.matchParentSize()
-    } else if (statusBarOnly) {
-        // 模糊盖状态栏区域：时钟/电量下方帖子被模糊；胶囊上方间隙与下方
-        // 都不再有模糊带（用户更正：带子整条去掉，要的是状态栏模糊）。
-        Modifier.fillMaxWidth().height(statusBarTop)
-    } else {
-        Modifier.matchParentSize().padding(top = statusBarTop)
-    }
+    Modifier.matchParentSize()
 
 /** 状态栏渐变衬底：顶部 [containerColor] 渐变到透明，alpha 随滚动雾面渐入。 */
 @Composable
@@ -207,9 +203,10 @@ private fun BoxScope.StatusBarScrim(
 }
 
 /**
- * 自定义顶栏的材质层：模糊开着且有 backdrop 时走 miuix-blur 的 textureBlur
- * （以 [containerColor] 高透明度混色，近似原 COUI AppBarBlurOverlay 的玻璃感），
- * 否则画整块实色，透明度由 [scrollFraction] 在绘制阶段决定。
+ * 自定义顶栏的材质层：状态栏区+标题行整幅全模糊（2026-12-15 用户定：
+ * 直接做全模糊；返回/标题/搜索等按钮悬浮其上，按钮自身玻璃不受影响）。
+ * 模糊开着且有 backdrop 时走 miuix-blur 的 textureBlur（以 [containerColor]
+ * 高透明度混色），否则画实色，透明度由 [scrollFraction] 在绘制阶段决定。
  */
 @Composable
 fun AppBarSurface(
@@ -219,30 +216,28 @@ fun AppBarSurface(
     cornerRadius: Dp = 0.dp,
     transparent: Boolean = false,
     systemGlassLabel: String? = null,
-    // 材质只覆盖状态栏区域本身（用户更正定）：胶囊上方间隙与下方都不模糊、
-    // 帖子清晰滚过，胶囊本身的系统玻璃由胶囊组件自带、不受此影响。
+    // 旧参数（材质范围）：2026-12-15 起材质恒铺满整幅顶栏全模糊，
+    // 此参数保留仅为调用点兼容，不再起作用。
     materialStatusBarOnly: Boolean = false,
-    // 材质铺满整幅顶栏（详情/主页顶栏用）：液态、高透、Miuix、实色回退
-    // 四条路径同范围，非液态不再只有状态栏一截模糊、正文透过标题行。
-    // 参数名沿用旧名，避免调用点改名 churn。
+    // 旧参数（整幅顶栏材质）：同上，已废弃保留兼容，现全页恒铺满。
     liquidFullBar: Boolean = false,
     // 状态栏渐变衬底：深色帖子图滚到状态栏下时，黑色时钟/图标看不清；
     // 顶部实色渐变到透明，随滚动雾面 alpha 渐入，静止不显。
     statusBarScrim: Boolean = false,
-    // 状态栏模糊开关（主页用）：关时 materialStatusBarOnly 的状态栏材质层与
-    // 衬底整层不画，状态栏区域透明；胶囊自身玻璃在 content 里，不受影响。
+    // 状态栏模糊开关（主页用）：关时状态栏材质层与衬底整层不画，状态栏
+    // 区域透明；按钮自身玻璃在 content 里，不受影响。
     // 液态/高透/Miuix/实色四路共用此闸门，参数数值不变。
     statusBarBlur: Boolean = true,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
-    if (transparent || (materialStatusBarOnly && !statusBarBlur)) {
+    if (transparent || !statusBarBlur) {
         // 全透明：只保留内容盒（布局测量与边界上报都在调用方的 content / modifier 里），不画任何材质。
         Box(modifier, content = content)
         return
     }
     val backdrop = LocalBackdrop.current
-    // 玻璃/雾面只覆盖状态栏分割线以下（用户截图橙线定）：材质层顶部让出
-    // statusBars inset，状态栏区域保持透明不模糊；内容布局不变。
+    // 材质铺满整幅顶栏（状态栏区+标题行全模糊）；
+    // 内容布局不变，顶栏高度与内容 top padding 仍由调用方原样决定。
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     // 高透（系统柔光玻璃）全 app 接入：调用方没给标签也走系统玻璃，
     // 与液态互斥由设置层保证；都关时落到下面原 Miuix 分支，行为原样。
