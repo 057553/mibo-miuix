@@ -234,6 +234,10 @@ class Settings(context: Context) {
     var fontScale by mutableFloatStateOf(sp.getFloat("font_scale", 1f).coerceIn(0.8f, 1.2f))
         private set
 
+    // 0 = 莫奈取色（跟随壁纸）, 1 = 微博橙 2025 版, 2 = 微博红 2021 版
+    var accentMode by mutableIntStateOf(sp.getInt("accent_mode", 0).coerceIn(0, 2))
+        private set
+
     /** 「我」页入口及一级设置选项图标配色样式。 */
 
     var mainTab by mutableIntStateOf(sp.getInt("main_tab", 0))
@@ -1085,6 +1089,17 @@ class Settings(context: Context) {
     fun cycleDarkMode(): Int {
         val next = (darkMode + 1) % 3
         applyDarkMode(next)
+        return next
+    }
+
+    fun applyAccentMode(value: Int) {
+        accentMode = value.coerceIn(0, 2)
+        sp.edit().putInt("accent_mode", accentMode).apply()
+    }
+
+    fun cycleAccentMode(): Int {
+        val next = (accentMode + 1) % 3
+        applyAccentMode(next)
         return next
     }
 }
