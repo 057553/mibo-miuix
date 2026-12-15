@@ -1173,16 +1173,19 @@ fun BarPositionScreen(nav: NavState) {
                         summary = "顶栏与底栏的玻璃框边微微发亮（HDR 屏有效）",
                         modifier = Modifier.testTag("settings_hdr_glass_highlight"),
                     )
-                    SwitchPreference(
-                        checked = systemGlassExperimental,
-                        onCheckedChange = {
-                            systemGlassExperimental = it
-                            if (it) liquidGlassSwitch = false
-                            App.settings.applySystemGlassExperimental(it)
-                        },
-                        title = "高透",
-                        modifier = Modifier.testTag("settings_system_glass_experimental"),
-                    )
+                    // 液态玻璃打开时与高透互斥，高透行直接隐藏，关液态后恢复显示。
+                    if (!liquidGlassSwitch) {
+                        SwitchPreference(
+                            checked = systemGlassExperimental,
+                            onCheckedChange = {
+                                systemGlassExperimental = it
+                                if (it) liquidGlassSwitch = false
+                                App.settings.applySystemGlassExperimental(it)
+                            },
+                            title = "高透",
+                            modifier = Modifier.testTag("settings_system_glass_experimental"),
+                        )
+                    }
                     SwitchPreference(
                         checked = liquidGlassSwitch,
                         onCheckedChange = {
