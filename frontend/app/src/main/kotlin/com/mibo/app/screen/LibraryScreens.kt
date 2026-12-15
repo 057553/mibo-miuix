@@ -317,6 +317,7 @@ fun HistoryScreen(nav: NavState) {
             }
         }
     }
+    }
 
     if (confirm) {
         ConfirmDialog(
@@ -395,7 +396,6 @@ internal fun isCurrentAccount(
     return !currentCookie.isNullOrBlank() && account.cookie == currentCookie
 }
 
-@Composable
 @Composable
 fun AccountsScreen(nav: NavState) {
     var accounts by remember { mutableStateOf(App.store.accounts()) }
@@ -696,8 +696,7 @@ private fun NotificationSwipeBox(
                                 (state.offset.value + delta).coerceIn(-boxWidthPx.coerceAtLeast(revealPx), 0f),
                            )
                             }
-                        }
-                    },
+                        },
                     onDragStopped = {
                         scope.launch {
                             val off = state.offset.value
