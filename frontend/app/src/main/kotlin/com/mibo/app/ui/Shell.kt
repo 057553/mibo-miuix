@@ -1748,8 +1748,6 @@ private fun FeedTitleRow(
     onTitleClick: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val blur = blurEffectsEnabled()
-    val barDensity = LocalDensity.current
     // 提交后这里同样不再做收键盘/清焦点的善后（理由见 submitHomeSearch 处的注释）：
     // 结果态换上时 InputField 卸载，焦点与输入法由系统自动收尾。
 
@@ -1761,18 +1759,14 @@ private fun FeedTitleRow(
     // 会和应用自己的预测返回手势打架；改用它的 InputField 放在普通行里。
     AppBarSurface(
         containerColor = pageContainerColor(),
-        // 搜索展开时顶栏带雾状底（与推送页同一套），列表滚到搜索行底下被雾面盖住；
+        // 搜索展开时顶栏整幅全模糊（2026-12-15 用户定，与详情等推送页一致）：
+        // 状态栏区+搜索行整幅玻璃材质，返回/搜索框/筛选钮悬浮其上。材质不再
+        // 按列表滚动门控——旧写法 scrollFraction=panelAlpha×listScrollAlpha，
+        // 结果页/发现页列表在顶部时 alpha=0，整幅模糊不出、只剩按钮压在内容上，
+        // 与其他页不一致。展开即全幅，alpha 只随面板进出场淡入淡出。
         // 未展开时这一行是空的，保持全透明，雾面由 MainBarUnderlay 承担，避免双层叠加。
         transparent = !searchExpanded && panelAlpha() <= 0.001f,
-        scrollFraction = {
-            val base = panelAlpha()
-            if (base <= 0f) {
-                0f
-            } else {
-                val scroll = listScrollAlpha(searchListState, barDensity)
-                base * scroll
-            }
-        },
+        scrollFraction = { panelAlpha() },
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.fillMaxWidth()) {
