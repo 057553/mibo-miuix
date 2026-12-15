@@ -1,12 +1,19 @@
 package com.mibo.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
@@ -15,6 +22,7 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import com.mibo.app.App
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 
 /**
  * 液态玻璃（Kyant0 AndroidLiquidGlass，io.github.kyant0:backdrop，Apache-2.0）：
@@ -28,6 +36,38 @@ val LocalLiquidBackdrop = compositionLocalOf<LayerBackdrop?> { null }
 /** 液态玻璃是否生效：开关开且当前页面提供了 Kyant backdrop。 */
 fun liquidGlassActive(backdrop: LayerBackdrop?): Boolean =
     App.settings.liquidGlass && backdrop != null
+
+/**
+ * 脚手架页（草稿 / 账号 / 发布 / 网页 / 登录 / 安全验证）的玻璃采样宿主：
+ * 这类页顶栏占 Scaffold 槽位、内容不滚到栏下，没有可录的内容层给顶栏采样，
+ * 此前液态开着也只能落实色。宿主在 Scaffold 背后垫一块全屏页面底色并行录制
+ * Miuix 与 Kyant 两路 backdrop，再把两路 provide 给整页——顶栏与玻璃圆钮
+ * 采样页面底色做折射（与详情等页顶栏压在纯底色上时同观感），
+ * 内容本身不进录制层，WebView 不被录进图层、不会白屏。
+ * 液态关时 Kyant 一路不录制；高透仍走组件内系统玻璃，不受影响。
+ */
+@Composable
+fun PageGlassBackdropHost(content: @Composable () -> Unit) {
+    val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantLayerBackdrop()
+    val liquidGlass = App.settings.liquidGlass
+    val blur = blurEffectsEnabled()
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .layerBackdropIf(blur, backdrop)
+                .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
+                .background(pageContainerColor()),
+        )
+        CompositionLocalProvider(
+            LocalBackdrop provides if (blur) backdrop else null,
+            LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
+        ) {
+            content()
+        }
+    }
+}
 
 /**
  * 液态玻璃面（强质感档，用户 2026-12-13 定）：vibrancy + blur 2dp（几乎不雾，
