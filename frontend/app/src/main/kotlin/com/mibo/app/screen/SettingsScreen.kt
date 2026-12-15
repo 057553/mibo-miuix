@@ -165,6 +165,7 @@ private class SettingsUiState(context: Context) {
     val guest: Boolean = App.repo.guest
 
     var darkMode by mutableIntStateOf(App.settings.darkMode)
+    var accentMode by mutableIntStateOf(App.settings.accentMode)
     var fontScale by mutableFloatStateOf(App.settings.fontScale)
     var autoCheckUpdate by mutableStateOf(App.settings.autoCheckUpdate)
     var checkUpdateOnStartup by mutableStateOf(App.settings.checkUpdateOnStartup)
@@ -330,6 +331,22 @@ private fun LazyListScope.displaySettingsItems(
                     else -> "跟随系统"
                 },
                 onClick = { state.darkMode = App.settings.cycleDarkMode() },
+            )
+            ArrowPreference(
+                title = "强调色",
+                modifier = Modifier.testTag("settings_accent"),
+                summary = when (state.accentMode) {
+                    1 -> "莫奈 · 表现 2025"
+                    2 -> "莫奈 · 鲜艳"
+                    3 -> "莫奈 · 保真"
+                    4 -> "莫奈 · 内容"
+                    5 -> "莫奈 · 中性"
+                    6 -> "莫奈 · 单色"
+                    7 -> "莫奈 · 彩虹"
+                    8 -> "莫奈 · 果盘"
+                    else -> "莫奈 · 经典 2021"
+                },
+                onClick = { state.accentMode = App.settings.cycleAccentMode() },
             )
             SliderPreference(
                 value = state.fontScale,
