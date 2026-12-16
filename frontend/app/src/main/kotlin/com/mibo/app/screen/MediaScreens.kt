@@ -1850,7 +1850,7 @@ private fun ZoomableImage(
         // 返回后第一下点按/滑动会被它整段吞掉，下层列表收不到。
         val viewerExiting = transition?.exiting?.invoke() == true
         LaunchedEffect(viewerExiting) {
-            if (viewerExiting) ProbeLog.append("viewer-exit gestures-detached")
+            if (viewerExiting) ProbeLog.appendText("viewer_exit", "gestures-detached")
         }
         Box(
             Modifier
