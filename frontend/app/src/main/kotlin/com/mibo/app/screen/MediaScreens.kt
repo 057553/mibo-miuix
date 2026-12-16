@@ -605,7 +605,7 @@ fun ImageViewerScreen(
         val hasThumb = thumb != null && rest != null
         transition?.onHasReturnTarget?.invoke(hasThumb)
         transition?.onExitGhost?.invoke(
-            current,
+            current.takeIf { it.isNotEmpty() },
             if (hasThumb) thumb?.rect else null,
             thumb?.cornerRadius ?: 0f,
             rest != null && h > 0f && rest.height > h + 0.5f,
