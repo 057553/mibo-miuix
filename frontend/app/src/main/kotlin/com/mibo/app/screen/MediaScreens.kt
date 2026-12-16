@@ -347,10 +347,18 @@ private fun ViewerSystemBars(visible: Boolean) {
     }
     DisposableEffect(controller, darkTheme) {
         onDispose {
-            // Hand the bar back exactly as the activity's edge-to-edge style would have it.
-            controller?.let {
-                it.isAppearanceLightStatusBars = !darkTheme
-                it.show(WindowInsetsCompat.Type.statusBars())
+            // 退场幽灵还在播缩回动画时立刻恢复状态栏，栏会在动画中途
+            // 突然跳出来闪一下。延到幽灵落位后（约 0.26s）再交还；
+            // 期间又打开查看器则由新查看器接管、这次恢复作废。
+            val c = controller
+            if (c != null) {
+                kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch {
+                    delay(450)
+                    if (!App.mediaViewerOpen) {
+                        c.isAppearanceLightStatusBars = !darkTheme
+                        c.show(WindowInsetsCompat.Type.statusBars())
+                    }
+                }
             }
         }
     }

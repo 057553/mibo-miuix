@@ -330,6 +330,9 @@ class NavState {
             // 此版把动画找回来且不牺牲即刻可拖。无快照（未录到）时退化为直接移除。
             val layer = entry.exitImageUrl
             val scope = host
+            // 先占住 HDR 恢复：查看器销毁计数归零前幽灵计数先 +1，
+            // 窗口色彩模式等幽灵落位再切回，免动画中途闪一帧。
+            if (layer != null && scope != null) App.onExitGhostStarted()
             stack.remove(entry)
             if (layer != null && scope != null) {
                 val ghost = ExitGhost(
@@ -347,6 +350,7 @@ class NavState {
                     "ghost-started thumb=${ghost.thumb} rest=${ghost.rest} progress=${ghost.progress.value}",
                 )
                 scope.launch {
+                    try {
                     coroutineScope {
                         launch {
                             ghost.progress.animateTo(
@@ -365,6 +369,9 @@ class NavState {
                     }
                     if (exitGhost === ghost) exitGhost = null
                     ProbeLog.appendText("viewer_exit", "ghost-landed")
+                    } finally {
+                        App.onExitGhostEnded()
+                    }
                 }
             } else {
                 ProbeLog.appendText("viewer_exit", "ghost-missing layer=$layer scope=$scope")

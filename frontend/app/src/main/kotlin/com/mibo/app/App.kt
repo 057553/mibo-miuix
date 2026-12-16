@@ -141,7 +141,16 @@ object App {
     var mediaViewerCount by mutableIntStateOf(0)
         private set
 
-    val mediaViewerOpen: Boolean get() = mediaViewerCount > 0
+    /**
+     * 图片退场幽灵计数：条目 pop 即移除、查看器随即销毁，计数若当帧归零，
+     * MainActivity 立刻把窗口切回 HDR 色彩模式，幽灵缩回动画还在播，
+     * 面板模式切换偶发闪一帧（不同图也闪、不是缓存问题）。幽灵落位前
+     * 仍算查看器在场，落位后再恢复 HDR。
+     */
+    var exitGhostCount by mutableIntStateOf(0)
+        private set
+
+    val mediaViewerOpen: Boolean get() = mediaViewerCount > 0 || exitGhostCount > 0
 
     fun onMediaViewerOpened() {
         mediaViewerCount++
@@ -149,6 +158,14 @@ object App {
 
     fun onMediaViewerClosed() {
         mediaViewerCount = (mediaViewerCount - 1).coerceAtLeast(0)
+    }
+
+    fun onExitGhostStarted() {
+        exitGhostCount++
+    }
+
+    fun onExitGhostEnded() {
+        exitGhostCount = (exitGhostCount - 1).coerceAtLeast(0)
     }
 
     /** `am start --es mibo.route main` 可跳过登录判断直接进主页（调试用）。 */
