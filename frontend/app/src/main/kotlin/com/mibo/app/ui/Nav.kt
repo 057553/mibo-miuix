@@ -78,7 +78,7 @@ class RouteTransition(
     val offset: () -> Offset = { Offset.Zero },
     val onHasReturnTarget: (Boolean) -> Unit = {},
     /** 图片查看器持续上报退场快照层与缩略图位置，pop 时据此播只绘制的幽灵缩回动画。 */
-    val onExitGhost: (String?, Rect?, Float, Boolean) -> Unit = { _, _, _, _ -> },
+    val onExitGhost: (String?, Rect?, Rect?, Float, Boolean) -> Unit = { _, _, _, _, _ -> },
 )
 
 /**
@@ -90,6 +90,8 @@ class RouteTransition(
 class ExitGhost(
     val imageUrl: String,
     val thumb: Rect?,
+    /** 查看器静止时图片实际显示矩形（Fit 留黑边后的画面），幽灵起始帧与之严丝合缝。 */
+    val rest: Rect?,
     val cornerRadius: Float,
     val alignTop: Boolean,
     initialProgress: Float,
@@ -190,6 +192,7 @@ class NavEntry(
     /** 查看器上报的退场快照与缩略图落点，pop 时转交 [ExitGhost]。 */
     var exitImageUrl: String? = null
     var exitThumb: Rect? = null
+    var exitRest: Rect? = null
     var exitCornerRadius = 0f
     var exitAlignTop = false
 
@@ -327,6 +330,7 @@ class NavState {
                 val ghost = ExitGhost(
                     imageUrl = layer,
                     thumb = entry.exitThumb,
+                    rest = entry.exitRest,
                     cornerRadius = entry.exitCornerRadius,
                     alignTop = entry.exitAlignTop,
                     initialProgress = entry.progress.value,
@@ -334,7 +338,7 @@ class NavState {
                 exitGhost = ghost
                 ProbeLog.appendText(
                     "viewer_exit",
-                    "ghost-started thumb=${ghost.thumb} progress=${ghost.progress.value}",
+                    "ghost-started thumb=${ghost.thumb} rest=${ghost.rest} progress=${ghost.progress.value}",
                 )
                 scope.launch {
                     coroutineScope {

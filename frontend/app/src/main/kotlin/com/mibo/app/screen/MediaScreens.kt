@@ -607,6 +607,13 @@ fun ImageViewerScreen(
         transition?.onExitGhost?.invoke(
             current.takeIf { it.isNotEmpty() },
             if (hasThumb) thumb?.rect else null,
+            // 静止画面矩形：普通图居中 Fit、长图顶对齐（restPosition 的落点），
+            // 幽灵起始帧按此画，不再 Crop 铺满全屏先跳一下。
+            rest?.let {
+                val left = (w - it.width) / 2f
+                val top = if (it.height > h + 0.5f) 0f else (h - it.height) / 2f
+                Rect(left, top, left + it.width, top + it.height)
+            },
             thumb?.cornerRadius ?: 0f,
             rest != null && h > 0f && rest.height > h + 0.5f,
         )
