@@ -648,7 +648,7 @@ fun ImageViewerScreen(
             state = pagerState,
             pageSpacing = 16.dp,
             beyondViewportPageCount = 1,
-            userScrollEnabled = urls.size > 1,
+            userScrollEnabled = urls.size > 1 && !transitionExiting,
             modifier = Modifier
                 .fillMaxSize()
                 .layerBackdropIf(blurEffectsEnabled(), backdrop)
@@ -1846,10 +1846,16 @@ private fun ZoomableImage(
         }
 
         // Gestures sit on an untransformed full-screen layer so screen-space drag and fling velocity stay exact.
+        // 退场即摘手势层：条目落位移除前全屏手势层仍在命中路径上，
+        // 返回后第一下点按/滑动会被它整段吞掉，下层列表收不到。
+        val viewerExiting = transition?.exiting?.invoke() == true
+        LaunchedEffect(viewerExiting) {
+            if (viewerExiting) ProbeLog.append("viewer-exit gestures-detached")
+        }
         Box(
             Modifier
                 .fillMaxSize()
-                .pointerInput(live, hasInlineVideo, inlineVideoActive, inlineIsLive, inlinePlayer) {
+                .then(if (viewerExiting) Modifier else Modifier.pointerInput(live, hasInlineVideo, inlineVideoActive, inlineIsLive, inlinePlayer) {
                     if (live.isBlank()) {
                         detectTapGestures(
                             onTap = {
@@ -1875,8 +1881,8 @@ private fun ZoomableImage(
                             onStop = { playback.onLongPressEnd() },
                         )
                     }
-                }
-                .pointerInput(Unit) {
+                })
+                .then(if (viewerExiting) Modifier else Modifier.pointerInput(Unit) {
                     var mode = GestureMode.UNDECIDED
                     // 竖拖返回的累计位移与触发阈值：只记账、不驱动画面（不跟手）。
                     var dragExitDy = 0f
@@ -1979,7 +1985,7 @@ private fun ZoomableImage(
                             GestureMode.UNDECIDED -> false
                         }
                     }
-                },
+                }),
         )
 
         if (hasInlineVideo && inlineVideoActive && inlinePlayer != null && chromeVisible) {
