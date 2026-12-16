@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -216,117 +219,122 @@ fun FavoritesScreen(nav: NavState) {
                             listScrollAlpha(listStates[activeIdx], barDensity)
                         },
                    ) {
-                        // Miuix 的 SmallTopAppBar 没有 segmentButton 槽位，分段标签改为手动排进一行。
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(TopAppBarDefaults.SmallTopAppBarCenterHeight),
-                            verticalAlignment = Alignment.CenterVertically,
-                       ) {
-                            Box(Modifier.padding(start = TopAppBarDefaults.NavigationIconPadding)) {
-                                BackIconButton { nav.pop() }
-                            }
-                            TabRowWithContour(
-                                tabs = tabs,
-                                selectedTabIndex = selectedIdx,
-                                onTabSelected = { idx ->
-                                    scope.launch { pagerState.animateScrollToPage(idx) }
-                                },
-                                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                           )
-                            Box(Modifier.padding(end = TopAppBarDefaults.ActionIconPadding)) {
-                                Box {
-                                    IconButton(
-                                        onClick = { menuExpanded = true },
-                                        modifier = Modifier.testTag("favorites_more"),
-                                   ) {
-                                        Icon(MiuixIcons.More, "更多", Modifier.size(22.dp))
-                                    }
-                                    OverlayCascadingListPopup(
-                                        show = menuExpanded,
-                                        entries = listOf(
-                                            DropdownEntry(
-                                                items = listOf(
-                                                    DropdownItem(
-                                                        text = "排序",
-                                                        summary = if (sortOrder == FavoritesSortOrder.NewestFirst) {
-                                                            "最新优先"
-                                                        } else {
-                                                            "最早优先"
-                                                        },
-                                                        icon = { iconModifier ->
-                                                            Box(iconModifier, contentAlignment = Alignment.Center) {
-                                                                Icon(
-                                                                    imageVector = MiuixIcons.Sort,
-                                                                    contentDescription = null,
-                                                                    modifier = Modifier.size(18.dp),
-                                                                    tint = menuScheme.onSurfaceContainer,
-                                                               )
-                                                            }
-                                                        },
-                                                        children = listOf(
-                                                            DropdownItem(
-                                                                text = "最新优先",
-                                                                selected = sortOrder == FavoritesSortOrder.NewestFirst,
-                                                                onClick = {
-                                                                    if (sortOrder != FavoritesSortOrder.NewestFirst) {
-                                                                        sortOrder = FavoritesSortOrder.NewestFirst
-                                                                        scope.launch { listStates[selectedIdx].scrollToItem(0) }
-                                                                    }
-                                                                },
-                                                           ),
-                                                            DropdownItem(
-                                                                text = "最早优先",
-                                                                selected = sortOrder == FavoritesSortOrder.OldestFirst,
-                                                                onClick = {
-                                                                    if (sortOrder != FavoritesSortOrder.OldestFirst) {
-                                                                        sortOrder = FavoritesSortOrder.OldestFirst
-                                                                        scope.launch { listStates[selectedIdx].scrollToItem(0) }
-                                                                    }
-                                                                },
+                        Column(Modifier.fillMaxWidth()) {
+                            // 手排分段栏没有 SmallTopAppBar 的自动避让，自己补状态栏高度，
+                            // 否则返回键/分段标签会压在时钟/电量上（通知/话题/超话页同款处理）。
+                            Spacer(Modifier.height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding()))
+                            // Miuix 的 SmallTopAppBar 没有 segmentButton 槽位，分段标签改为手动排进一行。
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(TopAppBarDefaults.SmallTopAppBarCenterHeight),
+                                verticalAlignment = Alignment.CenterVertically,
+                           ) {
+                                Box(Modifier.padding(start = TopAppBarDefaults.NavigationIconPadding)) {
+                                    BackIconButton { nav.pop() }
+                                }
+                                TabRowWithContour(
+                                    tabs = tabs,
+                                    selectedTabIndex = selectedIdx,
+                                    onTabSelected = { idx ->
+                                        scope.launch { pagerState.animateScrollToPage(idx) }
+                                    },
+                                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                               )
+                                Box(Modifier.padding(end = TopAppBarDefaults.ActionIconPadding)) {
+                                    Box {
+                                        IconButton(
+                                            onClick = { menuExpanded = true },
+                                            modifier = Modifier.testTag("favorites_more"),
+                                       ) {
+                                            Icon(MiuixIcons.More, "更多", Modifier.size(22.dp))
+                                        }
+                                        OverlayCascadingListPopup(
+                                            show = menuExpanded,
+                                            entries = listOf(
+                                                DropdownEntry(
+                                                    items = listOf(
+                                                        DropdownItem(
+                                                            text = "排序",
+                                                            summary = if (sortOrder == FavoritesSortOrder.NewestFirst) {
+                                                                "最新优先"
+                                                            } else {
+                                                                "最早优先"
+                                                            },
+                                                            icon = { iconModifier ->
+                                                                Box(iconModifier, contentAlignment = Alignment.Center) {
+                                                                    Icon(
+                                                                        imageVector = MiuixIcons.Sort,
+                                                                        contentDescription = null,
+                                                                        modifier = Modifier.size(18.dp),
+                                                                        tint = menuScheme.onSurfaceContainer,
+                                                                   )
+                                                                }
+                                                            },
+                                                            children = listOf(
+                                                                DropdownItem(
+                                                                    text = "最新优先",
+                                                                    selected = sortOrder == FavoritesSortOrder.NewestFirst,
+                                                                    onClick = {
+                                                                        if (sortOrder != FavoritesSortOrder.NewestFirst) {
+                                                                            sortOrder = FavoritesSortOrder.NewestFirst
+                                                                            scope.launch { listStates[selectedIdx].scrollToItem(0) }
+                                                                        }
+                                                                    },
+                                                               ),
+                                                                DropdownItem(
+                                                                    text = "最早优先",
+                                                                    selected = sortOrder == FavoritesSortOrder.OldestFirst,
+                                                                    onClick = {
+                                                                        if (sortOrder != FavoritesSortOrder.OldestFirst) {
+                                                                            sortOrder = FavoritesSortOrder.OldestFirst
+                                                                            scope.launch { listStates[selectedIdx].scrollToItem(0) }
+                                                                        }
+                                                                    },
+                                                               ),
                                                            ),
                                                        ),
-                                                   ),
-                                                    DropdownItem(
-                                                        text = "过滤失效的微博",
-                                                        selected = hideExpired,
-                                                        icon = { iconModifier ->
-                                                            Box(iconModifier, contentAlignment = Alignment.Center) {
-                                                                Icon(
-                                                                    imageVector = MiuixIcons.Hide,
-                                                                    contentDescription = null,
-                                                                    modifier = Modifier.size(18.dp),
-                                                                    tint = menuScheme.onSurfaceContainer,
-                                                               )
-                                                            }
-                                                        },
-                                                        onClick = { hideExpired = !hideExpired },
-                                                   ),
-                                                    DropdownItem(
-                                                        text = "搜索",
-                                                        summary = query.trim().takeIf { it.isNotEmpty() },
-                                                        selected = filterOpen,
-                                                        icon = { iconModifier ->
-                                                            Box(iconModifier, contentAlignment = Alignment.Center) {
-                                                                Icon(
-                                                                    imageVector = MiuixIcons.Search,
-                                                                    contentDescription = null,
-                                                                    modifier = Modifier.size(18.dp),
-                                                                    tint = menuScheme.onSurfaceContainer,
-                                                               )
-                                                            }
-                                                        },
-                                                        onClick = {
-                                                            filterOpen = !filterOpen
-                                                            if (!filterOpen) query = ""
-                                                        },
+                                                        DropdownItem(
+                                                            text = "过滤失效的微博",
+                                                            selected = hideExpired,
+                                                            icon = { iconModifier ->
+                                                                Box(iconModifier, contentAlignment = Alignment.Center) {
+                                                                    Icon(
+                                                                        imageVector = MiuixIcons.Hide,
+                                                                        contentDescription = null,
+                                                                        modifier = Modifier.size(18.dp),
+                                                                        tint = menuScheme.onSurfaceContainer,
+                                                                   )
+                                                                }
+                                                            },
+                                                            onClick = { hideExpired = !hideExpired },
+                                                       ),
+                                                        DropdownItem(
+                                                            text = "搜索",
+                                                            summary = query.trim().takeIf { it.isNotEmpty() },
+                                                            selected = filterOpen,
+                                                            icon = { iconModifier ->
+                                                                Box(iconModifier, contentAlignment = Alignment.Center) {
+                                                                    Icon(
+                                                                        imageVector = MiuixIcons.Search,
+                                                                        contentDescription = null,
+                                                                        modifier = Modifier.size(18.dp),
+                                                                        tint = menuScheme.onSurfaceContainer,
+                                                                   )
+                                                                }
+                                                            },
+                                                            onClick = {
+                                                                filterOpen = !filterOpen
+                                                                if (!filterOpen) query = ""
+                                                            },
+                                                       ),
                                                    ),
                                                ),
                                            ),
-                                       ),
-                                        popupPositionProvider = ListPopupDefaults.DropdownPositionProvider,
-                                        onDismissRequest = { menuExpanded = false },
-                                   )
+                                            popupPositionProvider = ListPopupDefaults.DropdownPositionProvider,
+                                            onDismissRequest = { menuExpanded = false },
+                                       )
+                                    }
                                 }
                             }
                         }
