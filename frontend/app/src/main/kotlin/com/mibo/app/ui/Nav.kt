@@ -18,6 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import com.mibo.app.App
 import com.mibo.app.data.NotificationTab
 import com.mibo.app.data.ProbeLog
@@ -76,7 +78,25 @@ class RouteTransition(
     val exiting: () -> Boolean,
     val offset: () -> Offset = { Offset.Zero },
     val onHasReturnTarget: (Boolean) -> Unit = {},
+    /** 图片查看器持续上报退场快照层与缩略图位置，pop 时据此播只绘制的幽灵缩回动画。 */
+    val onExitGhost: (GraphicsLayer?, Rect?, Float, Boolean) -> Unit = { _, _, _, _ -> },
 )
+
+/**
+ * 图片退场幽灵：条目 pop 即移除（下层列表即刻可拖），缩回动画改由 Root 覆盖层
+ * 只绘制快照层完成——覆盖层无任何 pointerInput，不参与命中，拖动直达列表。
+ * 前三版（摘手势层 / 整页命中穿透 / 直接移除无动画）真机均被否定后换此方案。
+ */
+@Stable
+class ExitGhost(
+    val layer: GraphicsLayer,
+    val thumb: Rect?,
+    val cornerRadius: Float,
+    val alignTop: Boolean,
+    initialProgress: Float,
+) {
+    val progress = Animatable(initialProgress)
+}
 
 val LocalRouteTransition = staticCompositionLocalOf<RouteTransition?> { null }
 internal val LocalCurrentNavEntry = staticCompositionLocalOf<NavEntry?> { null }
@@ -168,6 +188,12 @@ class NavEntry(
     /** Whether an image viewer entry has a thumbnail origin to return into when flinging back. */
     var hasReturnTarget = true
 
+    /** 查看器上报的退场快照与缩略图落点，pop 时转交 [ExitGhost]。 */
+    var exitLayer: GraphicsLayer? = null
+    var exitThumb: Rect? = null
+    var exitCornerRadius = 0f
+    var exitAlignTop = false
+
     /**
      * The viewer grows out of the thumbnail that was tapped rather than sliding in from the right.
      * It draws that growth itself, so it needs the entry's own progress (see [LocalRouteTransition])
@@ -207,6 +233,10 @@ class NavState {
      * covering the whole window.
      */
     var wide by mutableStateOf(false)
+
+    /** 正在播的图片退场幽灵（只绘制、不吃触摸），Root 覆盖层消费。 */
+    var exitGhost by mutableStateOf<ExitGhost?>(null)
+        private set
 
     /**
      * The detail page drawn beside the list. Only a detail opened straight from the main screen
@@ -287,18 +317,49 @@ class NavState {
         }
         entry.exiting = true
         if (entry.growsFromImage) {
-            // 图片页退场彻底移除条目，不再播缩回动画：退场弹簧约 0.26s 才到落位线，
-            // 期间起手的拖动被退场层整段绑定、落位后也不会转交下层列表，用户连报
-            // 三版「返回后拖不动 / 要等 0.几秒」。摘手势层、整页命中穿透都试过无效
-            // （子级溢出父级 0 尺寸边界仍参与命中）。pop 即移除，列表即刻可拖，
-            // 代价是图片直接消失、不缩回缩略图。
-            val t0 = System.nanoTime()
+            // 图片页 pop 即移除条目（列表即刻可拖，#475 已真机证实），缩回动画改由
+            // 只绘制的幽灵覆盖层播快照（Root 消费 exitGhost）：覆盖层无 pointerInput、
+            // 不参与命中，动画期间起手的拖动直达下层列表。#475 无动画被用户否定，
+            // 此版把动画找回来且不牺牲即刻可拖。无快照（未录到）时退化为直接移除。
+            val layer = entry.exitLayer
+            val scope = host
             stack.remove(entry)
-            ProbeLog.appendText(
-                "viewer_exit",
-                "entry-removed-immediately progress=${entry.progress.value} " +
-                    "offset=${entry.offset.value} removeMs=${(System.nanoTime() - t0) / 1_000_000}",
-            )
+            if (layer != null && scope != null) {
+                val ghost = ExitGhost(
+                    layer = layer,
+                    thumb = entry.exitThumb,
+                    cornerRadius = entry.exitCornerRadius,
+                    alignTop = entry.exitAlignTop,
+                    initialProgress = entry.progress.value,
+                )
+                exitGhost = ghost
+                ProbeLog.appendText(
+                    "viewer_exit",
+                    "ghost-started thumb=${ghost.thumb} progress=${ghost.progress.value}",
+                )
+                scope.launch {
+                    coroutineScope {
+                        launch {
+                            ghost.progress.animateTo(
+                                targetValue = 0f,
+                                animationSpec = ExpandRevealSpring,
+                                initialVelocity = initialProgressVelocity,
+                            )
+                        }
+                        launch {
+                            withFrameNanos { }
+                            while (ghost.progress.value > ImageExitLandedProgress) {
+                                withFrameNanos { }
+                            }
+                            ghost.progress.stop()
+                        }
+                    }
+                    if (exitGhost === ghost) exitGhost = null
+                    ProbeLog.appendText("viewer_exit", "ghost-landed")
+                }
+            } else {
+                ProbeLog.appendText("viewer_exit", "ghost-missing layer=$layer scope=$scope")
+            }
             return
         }
         val scope = host

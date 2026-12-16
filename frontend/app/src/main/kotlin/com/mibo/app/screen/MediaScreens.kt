@@ -106,6 +106,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -120,7 +121,9 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp as colorLerp
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
@@ -545,6 +548,8 @@ fun ImageViewerScreen(
     val origins = LocalImageOrigins.current
     val density = LocalDensity.current.density
     val frame = remember { ViewerFrame() }
+    // 退场幽灵快照：分页器每帧录进此层，pop 后条目移除、Root 只绘制此层播缩回。
+    val exitSnapshot = rememberGraphicsLayer()
     remember(effectivePics) {
         effectivePics.forEach { pic ->
             if (pic.width > 0 && pic.height > 0 && pic.large !in frame.aspects) {
@@ -599,6 +604,12 @@ fun ImageViewerScreen(
         val rest = if (w > 0f && h > 0f && effectiveAspect != null) restSize(w, h, effectiveAspect) else null
         val hasThumb = thumb != null && rest != null
         transition?.onHasReturnTarget?.invoke(hasThumb)
+        transition?.onExitGhost?.invoke(
+            exitSnapshot,
+            if (hasThumb) thumb?.rect else null,
+            thumb?.cornerRadius ?: 0f,
+            rest != null && h > 0f && rest.height > h + 0.5f,
+        )
         origins.beginViewing(viewerOwner, if (transitionExiting && !hasThumb) null else current)
     }
     DisposableEffect(viewerOwner) { onDispose { origins.endViewing(viewerOwner) } }
@@ -652,7 +663,17 @@ fun ImageViewerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .layerBackdropIf(blurEffectsEnabled(), backdrop)
-                .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier),
+                .then(if (liquidGlass) Modifier.kyantLayerBackdrop(liquidBackdrop) else Modifier)
+                .drawWithContent {
+                    exitSnapshot.record(
+                        density = this,
+                        layoutDirection = layoutDirection,
+                        size = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                    ) {
+                        this@drawWithContent.drawContent()
+                    }
+                    drawLayer(exitSnapshot)
+                },
         ) { page ->
             // Only the visible page decodes at full resolution; preloading neighbours that way
             // would hold several full-size bitmaps at once.

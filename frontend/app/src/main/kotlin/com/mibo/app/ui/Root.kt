@@ -33,6 +33,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -40,7 +42,9 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -366,6 +370,75 @@ fun MiboRoot(nav: NavState) {
                             }
                         }
                     }
+                    // 图片退场幽灵：只绘制快照、无 pointerInput，不参与命中——
+                    // 缩回动画期间起手的拖动直达下层列表（条目已在 pop 时移除）。
+                    nav.exitGhost?.let { ghost ->
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .zIndex(2.5f)
+                                .drawBehind {
+                                    val raw = ghost.progress.value
+                                    val p = ((raw - ImageExitLandedProgress) /
+                                        (1f - ImageExitLandedProgress)).coerceIn(0f, 1f)
+                                    if (p > 0f) drawRect(Color.Black, alpha = p)
+                                    val shrink = 1f - p
+                                    fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
+                                    val thumb = ghost.thumb
+                                    if (thumb == null) {
+                                        // 无缩略图落点（放大中/无来源）：原地轻微缩小淡出，
+                                        // 与 openFrame 无落点分支同一口径。
+                                        ghost.layer.alpha = p
+                                        val s = lerp(0.92f, 1f, p)
+                                        withTransform({ scale(s, s, center) }) {
+                                            drawLayer(ghost.layer)
+                                        }
+                                    } else {
+                                        ghost.layer.alpha = 1f
+                                        val destW = lerp(size.width, thumb.width, shrink)
+                                        val destH = lerp(size.height, thumb.height, shrink)
+                                        val destCx = lerp(size.width / 2f, thumb.center.x, shrink)
+                                        val destCy = lerp(size.height / 2f, thumb.center.y, shrink)
+                                        val destLeft = destCx - destW / 2f
+                                        val destTop = destCy - destH / 2f
+                                        // 快照整屏 cover 缩进窗口：黑边随窗口收窄被裁掉，
+                                        // 落位时画面恰为缩略图的居中裁切（长图顶对齐）。
+                                        val s = maxOf(destW / size.width, destH / size.height)
+                                            .coerceAtLeast(0.001f)
+                                        val drawLeft = destCx - size.width * s / 2f
+                                        val drawTop = if (ghost.alignTop) {
+                                            destTop
+                                        } else {
+                                            destCy - size.height * s / 2f
+                                        }
+                                        val widthRatio = if (thumb.width > 0f) {
+                                            destW / thumb.width
+                                        } else {
+                                            1f
+                                        }
+                                        val blend = (shrink / 0.25f).coerceIn(0f, 1f)
+                                        val radius = (ghost.cornerRadius * widthRatio * blend)
+                                            .coerceAtMost(minOf(destW, destH) / 2f)
+                                        val clip = Path().apply {
+                                            addRoundRect(
+                                                RoundRect(
+                                                    destLeft, destTop,
+                                                    destLeft + destW, destTop + destH,
+                                                    CornerRadius(radius),
+                                                ),
+                                            )
+                                        }
+                                        withTransform({
+                                            clipPath(clip)
+                                            translate(drawLeft, drawTop)
+                                            scale(s, s, Offset.Zero)
+                                        }) {
+                                            drawLayer(ghost.layer)
+                                        }
+                                    }
+                                },
+                        )
+                    }
                     if (paneEntry != null) {
                         Box(
                             Modifier
@@ -611,6 +684,12 @@ private fun RouteLayer(
             exiting = { entry.exiting || entry.previewing },
             offset = { entry.offset.value },
             onHasReturnTarget = { entry.hasReturnTarget = it },
+            onExitGhost = { layer, thumb, corner, alignTop ->
+                entry.exitLayer = layer
+                entry.exitThumb = thumb
+                entry.exitCornerRadius = corner
+                entry.exitAlignTop = alignTop
+            },
         )
     }
 
