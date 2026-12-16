@@ -19,7 +19,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.layer.GraphicsLayer
 import com.mibo.app.App
 import com.mibo.app.data.NotificationTab
 import com.mibo.app.data.ProbeLog
@@ -79,7 +78,7 @@ class RouteTransition(
     val offset: () -> Offset = { Offset.Zero },
     val onHasReturnTarget: (Boolean) -> Unit = {},
     /** 图片查看器持续上报退场快照层与缩略图位置，pop 时据此播只绘制的幽灵缩回动画。 */
-    val onExitGhost: (GraphicsLayer?, Rect?, Float, Boolean) -> Unit = { _, _, _, _ -> },
+    val onExitGhost: (String?, Rect?, Float, Boolean) -> Unit = { _, _, _, _ -> },
 )
 
 /**
@@ -89,7 +88,7 @@ class RouteTransition(
  */
 @Stable
 class ExitGhost(
-    val layer: GraphicsLayer,
+    val imageUrl: String,
     val thumb: Rect?,
     val cornerRadius: Float,
     val alignTop: Boolean,
@@ -189,7 +188,7 @@ class NavEntry(
     var hasReturnTarget = true
 
     /** 查看器上报的退场快照与缩略图落点，pop 时转交 [ExitGhost]。 */
-    var exitLayer: GraphicsLayer? = null
+    var exitImageUrl: String? = null
     var exitThumb: Rect? = null
     var exitCornerRadius = 0f
     var exitAlignTop = false
@@ -321,12 +320,12 @@ class NavState {
             // 只绘制的幽灵覆盖层播快照（Root 消费 exitGhost）：覆盖层无 pointerInput、
             // 不参与命中，动画期间起手的拖动直达下层列表。#475 无动画被用户否定，
             // 此版把动画找回来且不牺牲即刻可拖。无快照（未录到）时退化为直接移除。
-            val layer = entry.exitLayer
+            val layer = entry.exitImageUrl
             val scope = host
             stack.remove(entry)
             if (layer != null && scope != null) {
                 val ghost = ExitGhost(
-                    layer = layer,
+                    imageUrl = layer,
                     thumb = entry.exitThumb,
                     cornerRadius = entry.exitCornerRadius,
                     alignTop = entry.exitAlignTop,
