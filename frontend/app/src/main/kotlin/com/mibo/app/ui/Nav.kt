@@ -24,6 +24,7 @@ import com.mibo.app.data.NotificationTab
 import com.mibo.app.data.ProbeLog
 import com.mibo.app.data.Pic
 import com.mibo.app.data.RelationKind
+import coil3.memory.MemoryCache
 import com.mibo.app.screen.SettingsGroup
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -78,7 +79,8 @@ class RouteTransition(
     val offset: () -> Offset = { Offset.Zero },
     val onHasReturnTarget: (Boolean) -> Unit = {},
     /** 图片查看器持续上报退场快照层与缩略图位置，pop 时据此播只绘制的幽灵缩回动画。 */
-    val onExitGhost: (String?, Rect?, Rect?, Float, Boolean) -> Unit = { _, _, _, _, _ -> },
+    val onExitGhost: (String?, Rect?, Rect?, Float, Boolean, MemoryCache.Key?) -> Unit =
+        { _, _, _, _, _, _ -> },
 )
 
 /**
@@ -94,6 +96,8 @@ class ExitGhost(
     val rest: Rect?,
     val cornerRadius: Float,
     val alignTop: Boolean,
+    /** 缩略图内存缓存键：幽灵图未命中时先垫缩略图，不空帧闪一下。 */
+    val placeholderKey: MemoryCache.Key?,
     initialProgress: Float,
 ) {
     val progress = Animatable(initialProgress)
@@ -195,6 +199,7 @@ class NavEntry(
     var exitRest: Rect? = null
     var exitCornerRadius = 0f
     var exitAlignTop = false
+    var exitPlaceholderKey: MemoryCache.Key? = null
 
     /**
      * The viewer grows out of the thumbnail that was tapped rather than sliding in from the right.
@@ -333,6 +338,7 @@ class NavState {
                     rest = entry.exitRest,
                     cornerRadius = entry.exitCornerRadius,
                     alignTop = entry.exitAlignTop,
+                    placeholderKey = entry.exitPlaceholderKey,
                     initialProgress = entry.progress.value,
                 )
                 exitGhost = ghost

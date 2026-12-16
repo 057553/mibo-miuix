@@ -605,7 +605,11 @@ fun ImageViewerScreen(
         val hasThumb = thumb != null && rest != null
         transition?.onHasReturnTarget?.invoke(hasThumb)
         transition?.onExitGhost?.invoke(
-            current.takeIf { it.isNotEmpty() },
+            // 报查看器实际加载的 large 档地址（与 ZoomableImage targetUrl 一致），
+            // 幽灵层才能命中查看器刚解码的内存缓存，不偶发空帧闪一下。
+            current.takeIf { it.isNotEmpty() }?.let {
+                if (currentPic?.preserveUrl == true) it else originalSize(it)
+            },
             if (hasThumb) thumb?.rect else null,
             // 静止画面矩形：普通图居中 Fit、长图顶对齐（restPosition 的落点），
             // 幽灵起始帧按此画，不再 Crop 铺满全屏先跳一下。
@@ -616,6 +620,7 @@ fun ImageViewerScreen(
             },
             thumb?.cornerRadius ?: 0f,
             rest != null && h > 0f && rest.height > h + 0.5f,
+            origins.cacheKeyOf(current),
         )
         origins.beginViewing(viewerOwner, if (transitionExiting && !hasThumb) null else current)
     }

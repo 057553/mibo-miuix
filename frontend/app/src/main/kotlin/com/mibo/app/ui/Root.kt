@@ -59,6 +59,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.request.placeholderMemoryCacheKey
 import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
 import com.mibo.app.App
@@ -462,8 +465,27 @@ fun MiboRoot(nav: NavState) {
                                         shape = RoundedCornerShape((f[8] / density).dp)
                                     },
                             ) {
+                                // 请求与查看器同款（large 档地址 + ORIGINAL 解码）：
+                                // 命中查看器刚解码的内存缓存、首帧同步出图。旧版拿
+                                // 原地址按窗口尺寸加载，缓存键对不上，偶发未命中
+                                // 就空一两帧闪一下；再垫缩略图缓存键，未命中也
+                                // 先显示缩略图垫底，绝不空帧。
+                                val ghostContext = LocalContext.current
+                                val ghostModel = remember(ghost) {
+                                    ImageRequest.Builder(ghostContext)
+                                        .data(ghost.imageUrl)
+                                        .size(coil3.size.Size.ORIGINAL)
+                                        .maxBitmapSize(coil3.size.Size(8192, 8192))
+                                        .crossfade(false)
+                                        .apply {
+                                            ghost.placeholderKey?.let {
+                                                placeholderMemoryCacheKey(it)
+                                            }
+                                        }
+                                        .build()
+                                }
                                 AsyncImage(
-                                    model = ghost.imageUrl,
+                                    model = ghostModel,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     alignment = if (ghost.alignTop) {
@@ -737,12 +759,13 @@ private fun RouteLayer(
             exiting = { entry.exiting || entry.previewing },
             offset = { entry.offset.value },
             onHasReturnTarget = { entry.hasReturnTarget = it },
-            onExitGhost = { url, thumb, rest, corner, alignTop ->
+            onExitGhost = { url, thumb, rest, corner, alignTop, placeholderKey ->
                 entry.exitImageUrl = url
                 entry.exitThumb = thumb
                 entry.exitRest = rest
                 entry.exitCornerRadius = corner
                 entry.exitAlignTop = alignTop
+                entry.exitPlaceholderKey = placeholderKey
             },
         )
     }
