@@ -20,6 +20,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
 import com.mibo.app.App
 import com.mibo.app.data.NotificationTab
+import com.mibo.app.data.ProbeLog
 import com.mibo.app.data.Pic
 import com.mibo.app.data.RelationKind
 import com.mibo.app.screen.SettingsGroup
@@ -285,6 +286,21 @@ class NavState {
             return
         }
         entry.exiting = true
+        if (entry.growsFromImage) {
+            // 图片页退场彻底移除条目，不再播缩回动画：退场弹簧约 0.26s 才到落位线，
+            // 期间起手的拖动被退场层整段绑定、落位后也不会转交下层列表，用户连报
+            // 三版「返回后拖不动 / 要等 0.几秒」。摘手势层、整页命中穿透都试过无效
+            // （子级溢出父级 0 尺寸边界仍参与命中）。pop 即移除，列表即刻可拖，
+            // 代价是图片直接消失、不缩回缩略图。
+            val t0 = System.nanoTime()
+            stack.remove(entry)
+            ProbeLog.appendText(
+                "viewer_exit",
+                "entry-removed-immediately progress=${entry.progress.value} " +
+                    "offset=${entry.offset.value} removeMs=${(System.nanoTime() - t0) / 1_000_000}",
+            )
+            return
+        }
         val scope = host
         if (scope == null) {
             stack.remove(entry)

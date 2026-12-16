@@ -133,7 +133,6 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -626,27 +625,8 @@ fun ImageViewerScreen(
     val liquidBackdrop = rememberKyantLayerBackdrop()
     val liquidGlass = App.settings.liquidGlass
 
-    LaunchedEffect(transitionExiting) {
-        if (transitionExiting) ProbeLog.appendText("viewer_exit", "hit-transparent")
-    }
     Box(
         Modifier
-            // 退场即整页命中穿透：只摘查看器手势层不够，分页器自身的 scrollable
-            // 节点仍是全屏命中区，命中测试在这一分支就收尾，下层列表整段收不到
-            // 拖动，必须等条目落位移除（约 0.26s）才能拖。把根节点上报尺寸压到
-            // 0、子级照常按全屏测量并原位放置：绘制不裁剪、缩略图落位坐标不变，
-            // 但命中测试在根节点边界外直接跳过整棵子树，拖动即刻落到下层列表，
-            // 列表滚动时缩略图实时坐标还会带着退场画面一起走。
-            .then(
-                if (transitionExiting) {
-                    Modifier.layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints)
-                        layout(0, 0) { placeable.place(0, 0) }
-                    }
-                } else {
-                    Modifier
-                }
-            )
             .fillMaxSize()
             .onPlaced { frame.host = it }
             .onSizeChanged { frame.boxSize = it },
