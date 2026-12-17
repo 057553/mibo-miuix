@@ -677,12 +677,37 @@ internal fun extractVideoInfo(page: JSONObject, fallbackPics: List<Pic> = emptyL
     )
 }
 
-private fun videoDurationSec(page: JSONObject, media: JSONObject?): Int {
+internal fun videoDurationSec(page: JSONObject, media: JSONObject?): Int {
+    // 时长字段形态不统一：秒数（数字/数字串）、毫秒（*_ms）、"分:秒"串都见过，
+    // 任一认出来就外显，认不出返回 0（封面不显角标，不猜）。
+    fun secondsOf(obj: JSONObject?, key: String): Double {
+        val raw = obj?.opt(key) ?: return 0.0
+        return when (raw) {
+            is Number -> raw.toDouble()
+            is String -> {
+                val text = raw.trim()
+                if (text.contains(':')) {
+                    val parts = text.split(':').map { it.trim().toDoubleOrNull() }
+                    if (parts.any { it == null } || parts.size !in 2..3) {
+                        0.0
+                    } else {
+                        parts.fold(0.0) { acc, part -> acc * 60 + (part ?: 0.0) }
+                    }
+                } else {
+                    text.toDoubleOrNull() ?: 0.0
+                }
+            }
+            else -> 0.0
+        }
+    }
     val candidates = listOf(
-        media?.optDouble("duration", 0.0) ?: 0.0,
-        media?.optDouble("video_duration", 0.0) ?: 0.0,
-        page.optDouble("duration", 0.0),
-        page.optDouble("video_duration", 0.0),
+        secondsOf(media, "duration"),
+        secondsOf(media, "video_duration"),
+        secondsOf(page, "duration"),
+        secondsOf(page, "video_duration"),
+        secondsOf(media, "duration_ms") / 1000.0,
+        secondsOf(media, "video_duration_ms") / 1000.0,
+        secondsOf(page, "duration_ms") / 1000.0,
     )
     val raw = candidates.firstOrNull { !it.isNaN() && it > 0.0 } ?: return 0
     return raw.roundToInt().coerceAtLeast(1)
@@ -975,6 +1000,12 @@ data class Status(
                         title = page.str("page_title").ifBlank { page.str("content1") },
                         cover = videoCoverUrl(page, page.optJSONObject("media_info"), emptyList()),
                         url = resolvedTarget,
+                        // 链接型视频卡此前没带时长，封面外显一直缺这一路；直播不显。
+                        durationSec = if (isLiveTarget) {
+                            0
+                        } else {
+                            videoDurationSec(page, page.optJSONObject("media_info"))
+                        },
                         isLive = isLiveTarget,
                     )
                 }

@@ -1440,10 +1440,26 @@ fun VideoCard(video: VideoInfo, compact: Boolean, onVideo: (VideoInfo) -> Unit) 
                 text = video.title,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    // 右下角有时长角标时标题让出位置，长标题截断也不压角标。
+                    .padding(
+                        start = 12.dp,
+                        end = if (video.durationSec > 0) 72.dp else 12.dp,
+                        top = 8.dp,
+                        bottom = 8.dp,
+                    ),
                 color = Color.White,
                 fontSize = 12.sp,
                 maxLines = 1,
+            )
+        }
+        // 单视频大卡时长外显：与混排缩略图同款角标，右下角。
+        // 直播 durationSec 解析层已置 0，不会与左上「直播」标打架。
+        if (video.durationSec > 0) {
+            VideoDurationBadge(
+                seconds = video.durationSec,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
             )
         }
     }
