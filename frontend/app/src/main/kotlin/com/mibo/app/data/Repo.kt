@@ -6074,7 +6074,53 @@ class Repo(private val context: Context, private val store: Store) {
         return updated
     }
 
+    /**
+     * 主页微博流入口（#7 显示不全）：容器/客户端通道偶尔只回一小截预览且不给游标
+     * （截断页），或续页整页都是已显示过的条目，旧逻辑直接把这种页当到底，
+     * 官方 App 能看到的更早微博就永远翻不出来。参考 COBO 8843a190 的修法：
+     * 截断/整页重复/空页时改走桌面 mymblog 扫描，跳过已知条目合并更早的，
+     * 并接上桌面游标续翻；桌面也拿不到时原样返回主通道结果。
+     */
     suspend fun userStatuses(
+        uid: String,
+        sinceId: String? = null,
+        force: Boolean = false,
+        feature: Int? = null,
+        knownIds: Set<String> = emptySet(),
+    ): FeedPage {
+        val primary = userStatusesPrimary(uid, sinceId, force, feature)
+        val truncated = primary.items.isNotEmpty() && primary.sinceId.isNullOrBlank()
+        val duplicateOnly = primary.items.isNotEmpty() && knownIds.isNotEmpty() &&
+            primary.items.all { it.id in knownIds }
+        if (primary.items.isNotEmpty() && !truncated && !duplicateOnly) return primary
+        if (sinceId?.startsWith("wb:") == true) return primary
+        val seen = HashSet(knownIds)
+        primary.items.forEach { seen.add(it.id) }
+        val extra = ArrayList<Status>()
+        var cursor: String? = null
+        var desktopCursor: String? = null
+        for (attempt in 0 until 3) {
+            val desk = runCatching { desktopUserStatusesWithVisitorFallback(uid, cursor, feature) }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull() ?: break
+            desktopCursor = desk.sinceId
+            desk.items.forEach { if (seen.add(it.id)) extra.add(it) }
+            if (extra.isNotEmpty() || desk.sinceId.isNullOrBlank()) break
+            cursor = desk.sinceId
+        }
+        if (extra.isEmpty()) {
+            // 整页重复但桌面游标能推进时，把游标交回去免得卡在同一页打转。
+            return if (duplicateOnly && !desktopCursor.isNullOrBlank()) {
+                FeedPage(emptyList(), desktopCursor)
+            } else {
+                primary
+            }
+        }
+        val head = primary.items.filter { it.id !in knownIds }
+        return FeedPage(head + extra, desktopCursor)
+    }
+
+    private suspend fun userStatusesPrimary(
         uid: String,
         sinceId: String? = null,
         force: Boolean = false,

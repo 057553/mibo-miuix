@@ -815,6 +815,7 @@ fun ProfileContent(
                 if (reset) null else tabState.sinceId,
                 force = force,
                 feature = tabState.filter.serverFeature,
+                knownIds = if (reset) emptySet() else tabState.items.mapTo(HashSet()) { it.id },
             )
             if (reset) {
                 tabState.items.clear()

@@ -80,16 +80,39 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * HDR 高光只在小米系机型启用（#8 ColorOS 16 进软件卡死）：这套 HDR 窗口+
+     * headroom 钳制是按 HyperOS 真机调的，非小米 ROM 的色彩模式切换可能反复
+     * 重建窗口表面。非小米直接保持 SDR，玻璃边按普通白边钳制显示。
+     */
+    private val hdrSupported: Boolean
+        get() = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) ||
+            Build.BRAND.equals("Xiaomi", ignoreCase = true) ||
+            Build.BRAND.equals("Redmi", ignoreCase = true) ||
+            Build.BRAND.equals("POCO", ignoreCase = true)
+
+    private val hdrHighlightOn: Boolean
+        get() = hdrSupported && App.settings.hdrGlassHighlight
+
+    /** 上次实际下发的色彩模式；同值不重复下发，避免每次重组都切一遍窗口模式。 */
+    private var appliedColorMode: Int? = null
+
+    private fun setWindowColorMode(mode: Int, force: Boolean = false) {
+        if (!force && appliedColorMode == mode) return
+        appliedColorMode = mode
+        window.colorMode = mode
+    }
+
     private fun applyHdrColorMode() {
         // 图片/视频查看器在场时保持 SDR：HDR 窗口压暗 SDR 媒体（见 App.mediaViewerCount）。
-        if (!App.settings.hdrGlassHighlight || App.mediaViewerOpen) {
-            window.colorMode = ActivityInfo.COLOR_MODE_DEFAULT
+        if (!hdrHighlightOn || App.mediaViewerOpen) {
+            setWindowColorMode(ActivityInfo.COLOR_MODE_DEFAULT)
             return
         }
-        window.colorMode = ActivityInfo.COLOR_MODE_DEFAULT
+        setWindowColorMode(ActivityInfo.COLOR_MODE_DEFAULT, force = true)
         window.decorView.post {
-            if (App.settings.hdrGlassHighlight && !App.mediaViewerOpen) {
-                window.colorMode = ActivityInfo.COLOR_MODE_HDR
+            if (hdrHighlightOn && !App.mediaViewerOpen) {
+                setWindowColorMode(ActivityInfo.COLOR_MODE_HDR, force = true)
                 applyHdrHeadroom()
             }
         }
@@ -126,16 +149,20 @@ class MainActivity : ComponentActivity() {
             MiboTheme {
                 // HDR 玻璃高光：窗口切 HDR 色彩模式，玻璃框描边才能画出超过
                 // SDR 白的亮度；关掉回默认。普通内容仍映射在 SDR 区间。
-                val hdrHighlight = App.settings.hdrGlassHighlight
+                val hdrHighlight = hdrHighlightOn
                 // 查看器打开/关闭都会改这个计数、触发重组，SideEffect 随即切色彩模式。
                 val mediaViewerOpen = App.mediaViewerOpen
                 val dark = isDarkTheme()
                 SideEffect {
-                    window.colorMode = if (hdrHighlight && !mediaViewerOpen) {
-                        ActivityInfo.COLOR_MODE_HDR
-                    } else {
-                        ActivityInfo.COLOR_MODE_DEFAULT
-                    }
+                    // 只在模式真的变化时下发：SideEffect 每次重组都跑，
+                    // 反复给 window.colorMode 赋值在部分 ROM 上会反复重建表面直至卡死。
+                    setWindowColorMode(
+                        if (hdrHighlight && !mediaViewerOpen) {
+                            ActivityInfo.COLOR_MODE_HDR
+                        } else {
+                            ActivityInfo.COLOR_MODE_DEFAULT
+                        },
+                    )
                     if (hdrHighlight) applyHdrHeadroom()
                 }
                 DisposableEffect(dark) {
