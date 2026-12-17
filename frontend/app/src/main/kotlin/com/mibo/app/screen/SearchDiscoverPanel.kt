@@ -320,7 +320,8 @@ private fun HotSearchSectionHeader(state: SearchDiscoverState) {
         )
         return
     }
-    // 玻璃分段胶囊（与首页顶栏同款，跟随液态/高透主题）。
+    // 玻璃分段胶囊（与首页顶栏同款）。这份在列表内容里、整页正是 backdrop
+    // 录制层，不能采样自己（v2.45 切热搜闪退），走实色胶囊。
     GlassSegmentedTabs(
         tabs = boards.map { it.label },
         selectedIndex = boards.indexOf(current).coerceAtLeast(0),
@@ -329,6 +330,7 @@ private fun HotSearchSectionHeader(state: SearchDiscoverState) {
             .fillMaxWidth()
             .padding(horizontal = horizontalPadding, vertical = 8.dp),
         glassLabel = "hot_search_tabs",
+        sampleBackdrop = false,
     )
 }
 

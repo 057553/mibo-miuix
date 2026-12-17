@@ -709,7 +709,7 @@ internal fun videoDurationSec(page: JSONObject, media: JSONObject?): Int {
         secondsOf(media, "video_duration_ms") / 1000.0,
         secondsOf(page, "duration_ms") / 1000.0,
     )
-    val raw = candidates.firstOrNull { !it.isNaN() && it > 0.0 } ?: return 0
+    val raw = candidates.firstOrNull { it.isFinite() && it > 0.0 } ?: return 0
     return raw.roundToInt().coerceAtLeast(1)
 }
 

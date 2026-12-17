@@ -75,6 +75,14 @@ fun GlassSegmentedTabs(
     height: Dp = 45.dp,
     glassLabel: String = "segmented_tabs",
     badge: (Int) -> Boolean = { false },
+    /**
+     * 是否采样 backdrop 做液态/Miuix 玻璃。放在 backdrop 录制层内部的内容里
+     * （热搜榜分段在列表里，整页正是被录制的那层）必须关：drawBackdrop 画的
+     * 是正在录制的同一图层，图层画进自己会直接崩（v2.45 切热搜/关注闪退）。
+     * 关时走实色容器胶囊，指示与动效不变。顶栏浮层里的分段（收藏/话题/
+     * 通知）在录制层外，保持采样。
+     */
+    sampleBackdrop: Boolean = true,
 ) {
     if (tabs.isEmpty()) return
     val scheme = MiuixTheme.colorScheme
@@ -110,39 +118,50 @@ fun GlassSegmentedTabs(
                 scaleY = scale
             },
     ) {
-        SystemGlassBackground(
-            cornerRadius = height / 2,
-            isDark = isDark,
-            label = glassLabel,
-            fallback = Modifier
-                .clip(shape)
-                .then(
-                    if (liquidGlassActive(LocalLiquidBackdrop.current)) {
-                        Modifier.liquidGlassPanel(
-                            LocalLiquidBackdrop.current!!, 50.dp, isDark,
-                            pressProgress = pressProgress,
-                        )
-                    } else if (backdrop != null && blurEffectsEnabled()) {
-                        Modifier.glassPanel(
-                            backdrop = backdrop,
-                            shape = GlassShape(50.dp),
-                            style = GlassDefaults.style(isDark),
-                            alpha = App.settings.barGlassAlpha,
-                            material = hyperGlassMaterial(isDark),
-                            stroke = GlassEdgeStrokes.forTheme(isDark),
-                            shadow = null,
-                            shading = false,
-                        )
-                    } else {
-                        Modifier.background(
-                            scheme.surfaceContainer.copy(alpha = App.settings.barGlassAlpha),
-                            shape,
-                        )
-                    },
-                )
-                .hdrGlassEdge(height / 2, isDark),
-            modifier = Modifier.matchParentSize(),
-        )
+        if (!sampleBackdrop) {
+            // 录制层内：实色胶囊，不采样、不挂系统玻璃 View。
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .clip(shape)
+                    .background(scheme.surfaceContainer, shape)
+                    .hdrGlassEdge(height / 2, isDark),
+            )
+        } else {
+            SystemGlassBackground(
+                cornerRadius = height / 2,
+                isDark = isDark,
+                label = glassLabel,
+                fallback = Modifier
+                    .clip(shape)
+                    .then(
+                        if (liquidGlassActive(LocalLiquidBackdrop.current)) {
+                            Modifier.liquidGlassPanel(
+                                LocalLiquidBackdrop.current!!, 50.dp, isDark,
+                                pressProgress = pressProgress,
+                            )
+                        } else if (backdrop != null && blurEffectsEnabled()) {
+                            Modifier.glassPanel(
+                                backdrop = backdrop,
+                                shape = GlassShape(50.dp),
+                                style = GlassDefaults.style(isDark),
+                                alpha = App.settings.barGlassAlpha,
+                                material = hyperGlassMaterial(isDark),
+                                stroke = GlassEdgeStrokes.forTheme(isDark),
+                                shadow = null,
+                                shading = false,
+                            )
+                        } else {
+                            Modifier.background(
+                                scheme.surfaceContainer.copy(alpha = App.settings.barGlassAlpha),
+                                shape,
+                            )
+                        },
+                    )
+                    .hdrGlassEdge(height / 2, isDark),
+                modifier = Modifier.matchParentSize(),
+            )
+        }
 
         val segmentWidth = (maxWidth - 10.dp) / count
         val segmentWidthPx = with(density) { segmentWidth.toPx() }
@@ -151,7 +170,7 @@ fun GlassSegmentedTabs(
         val indicatorWidth = segmentWidth * (1f + stretchSeg)
         val indicatorX = (segmentWidth * (posAnim.value + 0.5f) - indicatorWidth / 2 +
             with(density) { dragOffsetPx.toDp() })
-            .coerceIn(0.dp, maxOffset + segmentWidth - indicatorWidth)
+            .coerceIn(0.dp, (maxOffset + segmentWidth - indicatorWidth).coerceAtLeast(0.dp))
 
         Box(Modifier.matchParentSize().padding(5.dp)) {
             Box(
