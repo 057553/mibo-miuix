@@ -1127,7 +1127,8 @@ fun MainShell(nav: NavState) {
             LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
           ) {
             HomeSearchOverlay(
-                topBarHeight = topBarHeight,
+                // 搜索行比标题行高（见 SearchTitleRowHeight），面板内容按搜索行让位。
+                topBarHeight = pinnedHeight(SearchTitleRowHeight),
                 blur = blur,
                 searchBackdrop = searchBackdrop,
                 searchExpanded = feedSearchExpanded,
@@ -1201,7 +1202,11 @@ fun MainShell(nav: NavState) {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .padding(top = statusBarTop),
+                            // 锚点跟搜索行高走：钮在 SearchTitleRowHeight 行里居中，
+                            // 锚点盒同高居中对齐，不再贴状态栏下沿。
+                            .padding(top = statusBarTop)
+                            .height(SearchTitleRowHeight),
+                        contentAlignment = Alignment.CenterEnd,
                     ) {
                         SearchFilterMenu(
                             state = homeResultsState,
@@ -1209,7 +1214,7 @@ fun MainShell(nav: NavState) {
                             onExpandedChange = { searchFilterMenuOpen = it },
                             horizontalPadding = searchHorizontalPadding(),
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
+                                .align(Alignment.CenterEnd)
                                 .padding(end = 16.dp)
                                 .size(SearchFilterChipHeight),
                         )
@@ -1591,7 +1596,10 @@ private fun HomeSearchOverlay(
             CompositionLocalProvider(LocalBackdrop provides if (blur) searchBackdrop else null) {
                 // 结果态顶栏只剩一行（返回 + 四宫格钮），列表顶沿与加载球顶沿都按
                 // 一行的高度让位，不再给筛选胶囊行留位置。
-                val baseTopPadding = glassBarContentTop(topBarHeight, 8.dp)
+                // 不走 glassBarContentTop：搜索面板的顶栏材质只画到栏底（matchParentSize），
+                // 不往下多画渐隐带，再加 AppBarGlassExtraHeight 的 24dp 就是一段死间隔，
+                // 「搜索历史」被顶到离搜索行近 50dp（用户截图点名）。
+                val baseTopPadding = topBarHeight + 8.dp
                 val listTopPadding = baseTopPadding
                 SearchResultContainer(
                     state = transitionState,
@@ -1729,6 +1737,14 @@ private const val RecommendPage = 2
 /** Height of the feed header's title row; the list folds exactly this much away when it scrolls. */
 internal val FeedTitleRowHeight = 44.dp
 
+/**
+ * 搜索展开时的顶栏行高：返回圆钮/搜索框/「搜索」钮都是 40dp 上下，
+ * 塞进 44dp 标题行只剩约 2dp 边距，控件底边贴着材质底边发丝线，
+ * 玻璃边框看着被线切掉（用户截图点名）。搜索行单独加高到 52dp，
+ * 控件上下各留约 6dp，材质底边落到控件下方；面板内容让位同读此值。
+ */
+internal val SearchTitleRowHeight = 52.dp
+
 /** 标题行去掉后顶栏只剩分段胶囊：页面顶部留白从一整行收紧到这一点（与底栏的悬浮间距观感一致）。 */
 internal val CompactTitleGap = 8.dp
 
@@ -1776,7 +1792,13 @@ private fun FeedTitleRow(
                     WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
                 ),
             )
-            Box(Modifier.fillMaxWidth().height(FeedTitleRowHeight)) {
+            Box(
+                Modifier.fillMaxWidth().height(
+                    // 面板进出场期间保持搜索行高，收起动画里行高不跳。
+                    if (searchExpanded || panelAlpha() > 0.001f) SearchTitleRowHeight
+                    else FeedTitleRowHeight,
+                ),
+            ) {
                 if (searchExpanded && showingResults) {
                     // 结果态：这一页不再有页内改词入口——搜索框与「搜索」钮去掉，只剩
                     // 返回键与移到右上角的四宫格筛选钮（与返回键同一行对齐，功能不变：
