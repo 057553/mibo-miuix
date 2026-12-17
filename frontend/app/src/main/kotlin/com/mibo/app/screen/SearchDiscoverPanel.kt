@@ -315,7 +315,10 @@ private fun HotSearchSectionHeader(state: SearchDiscoverState) {
                 .fillMaxWidth()
                 .padding(
                     horizontal = horizontalPadding,
-                    vertical = SearchHistoryDefaults.TitleMarginVertical,
+                    // 上方收紧：列表 spacedBy 与历史面板底边距已留白，这里再叠
+                    // 一份 TitleMarginVertical 会让热搜标题离上面过远（用户点名）。
+                    top = 2.dp,
+                    bottom = SearchHistoryDefaults.TitleMarginVertical,
                 ),
         )
         return
@@ -328,7 +331,9 @@ private fun HotSearchSectionHeader(state: SearchDiscoverState) {
         onTabSelected = { index -> state.selectHotBoard(boards[index]) },
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = horizontalPadding, vertical = 8.dp),
+            // 上方收紧（同单榜标题）：spacedBy+历史面板底边距已留白，
+            // 分段上方不再叠 8dp，免得离搜索历史过远（用户点名）。
+            .padding(horizontal = horizontalPadding, top = 0.dp, bottom = 8.dp),
         glassLabel = "hot_search_tabs",
         sampleBackdrop = false,
     )
@@ -478,7 +483,9 @@ private data class SearchHistoryColors(
 private object SearchHistoryDefaults {
     val TitleMarginVertical = 8.dp
     val PaddingTop = 8.dp
-    val PaddingBottom = 8.dp
+    // 底边距收紧：下面紧跟热搜分段，列表 spacedBy 还会再留 8dp，
+    // 两份叠起来分段上方过宽（用户点名）。
+    val PaddingBottom = 2.dp
     val DeleteIconSize = 20.dp
     val DeleteIconEndMargin = 4.dp
     val FlowMarginTop = 6.dp
