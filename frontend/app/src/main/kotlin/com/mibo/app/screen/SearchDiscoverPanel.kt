@@ -335,7 +335,8 @@ private fun HotSearchSectionHeader(state: SearchDiscoverState) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    horizontal = horizontalPadding,
+                    start = horizontalPadding,
+                    end = horizontalPadding,
                     // 上方收紧：列表 spacedBy 与历史面板底边距已留白，这里再叠
                     // 一份 TitleMarginVertical 会让热搜标题离上面过远（用户点名）。
                     top = 2.dp,
@@ -354,7 +355,7 @@ private fun HotSearchSectionHeader(state: SearchDiscoverState) {
             .fillMaxWidth()
             // 上方收紧（同单榜标题）：spacedBy+历史面板底边距已留白，
             // 分段上方不再叠 8dp，免得离搜索历史过远（用户点名）。
-            .padding(horizontal = horizontalPadding, top = 0.dp, bottom = 8.dp),
+            .padding(start = horizontalPadding, end = horizontalPadding, top = 0.dp, bottom = 8.dp),
         glassLabel = "hot_search_tabs",
         sampleBackdrop = false,
     )
