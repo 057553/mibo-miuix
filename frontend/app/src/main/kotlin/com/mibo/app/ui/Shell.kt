@@ -1627,6 +1627,7 @@ private fun HomeSearchOverlay(
                                 onRetryHot = onRetryHot,
                                 onSelectUser = { user -> nav.push(Route.Profile(user.id)) },
                                 hideHotSearch = App.settings.searchHideHotSearch,
+                                reserveHistoryPlaceholder = true,
                             )
                         } else if (resultsVisible) {
                             searchResultsItems(

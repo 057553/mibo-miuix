@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -153,20 +154,31 @@ class SearchDiscoverState {
         hotLoading = true
         hotError = null
         try {
-            hotBoards[board] = App.repo.hot(board, force)
+            val items = App.repo.hot(board, force)
+            // 空榜不算加载成功：启动预拉时登录态还没就绪、或两个源一时都回空，
+            // 把空列表缓存住的话 ensureHotLoaded 以后永远不再拉，搜索页热搜
+            // 就一直没有（用户实证）。空结果按失败处理，留重试入口，下次打开面板再拉。
+            if (items.isEmpty()) {
+                hotBoards.remove(board)
+                if (token == hotToken) hotError = "热搜加载失败"
+            } else {
+                hotBoards[board] = items
+            }
         } catch (c: CancellationException) {
             throw c
         } catch (t: Throwable) {
             if (token == hotToken) hotError = t.message ?: "热搜加载失败"
         } finally {
             inflightBoards -= board
-            if (token == hotToken) hotLoading = false
+            // 加载态只认当前榜还在不在路上：切到已缓存的榜时旧请求回来
+            // 不能把 hotLoading 永久留在 true（token 对不上就没人清）。
+            hotLoading = hotBoard in inflightBoards
         }
     }
 
     suspend fun ensureHotLoaded() {
         val board = hotBoard ?: return
-        if (hotBoards[board] == null && board !in inflightBoards) {
+        if (hotBoards[board].isNullOrEmpty() && board !in inflightBoards) {
             loadHot(force = false)
         }
     }
@@ -219,6 +231,9 @@ fun LazyListScope.searchDiscoverItems(
     onRetryHot: () -> Unit,
     onSelectUser: (User) -> Unit = { onSelectKeyword(it.name) },
     hideHotSearch: Boolean = false,
+    // 搜索面板里历史区在中间占位：没历史时也留同样高度，热搜位置不上下跳
+    // （用户点名：没历史热搜往上抬、有历史才下沉）。热搜整页不传，不占位。
+    reserveHistoryPlaceholder: Boolean = false,
 ) {
     if (suggesting) {
         itemsIndexed(
@@ -262,6 +277,12 @@ fun LazyListScope.searchDiscoverItems(
                 title = "搜索历史",
                 deleteIconDescription = "清空搜索历史",
             )
+        }
+    } else if (reserveHistoryPlaceholder && !hideHotSearch) {
+        // 历史位占位：与历史面板同高（上边距+标题行+chips 行+下边距），
+        // 没历史时热搜也停在有历史时的位置，不往上抬。
+        item(key = "search_history_placeholder") {
+            Spacer(Modifier.height(SearchHistoryDefaults.PlaceholderHeight))
         }
     }
     // 「搜索隐藏热搜」打开时整个热搜区（分段栏 + 榜单）不进列表，
@@ -491,6 +512,10 @@ private object SearchHistoryDefaults {
     val FlowMarginTop = 6.dp
     val FlowItemSpacing = 8.dp
     val ChipHeight = 32.dp
+    // 历史面板总高：PaddingTop + 标题行（上下 TitleMarginVertical + 标题行高约 24dp）
+    // + FlowMarginTop + ChipHeight + PaddingBottom。占位与实面板同高，热搜不跳位。
+    val PlaceholderHeight = PaddingTop + TitleMarginVertical * 2 + 24.dp +
+        FlowMarginTop + ChipHeight + PaddingBottom
 
     fun titleTextStyle(): TextStyle = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium)
 
