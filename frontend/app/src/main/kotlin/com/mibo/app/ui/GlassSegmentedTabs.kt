@@ -198,7 +198,7 @@ fun GlassSegmentedTabs(
                                 indication = null,
                                 role = Role.Tab,
                             ) { onTabSelected(index) }
-                            .semantics { selected = active },
+                            .semantics { this.selected = active },
                         contentAlignment = Alignment.Center,
                     ) {
                         Row(
