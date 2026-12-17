@@ -52,6 +52,7 @@ import com.mibo.app.App
 import com.mibo.app.data.Status
 import com.mibo.app.data.parseWeiboTimeMillis
 import com.mibo.app.ui.AppBarSurface
+import com.mibo.app.ui.GlassSegmentedTabs
 import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
 import com.mibo.app.ui.LocalLiquidBackdrop
@@ -83,7 +84,6 @@ import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.ListPopupDefaults
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
@@ -233,13 +233,16 @@ fun FavoritesScreen(nav: NavState) {
                                 Box(Modifier.padding(start = TopAppBarDefaults.NavigationIconPadding)) {
                                     BackIconButton { nav.pop() }
                                 }
-                                TabRowWithContour(
+                                // 玻璃分段胶囊（与首页顶栏同款，跟随液态/高透主题）；
+                                // 库 TabRowWithContour 是不透明灰轨白药丸，不跟主题。
+                                GlassSegmentedTabs(
                                     tabs = tabs,
-                                    selectedTabIndex = selectedIdx,
+                                    selectedIndex = selectedIdx,
                                     onTabSelected = { idx ->
                                         scope.launch { pagerState.animateScrollToPage(idx) }
                                     },
                                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                                    glassLabel = "favorites_tabs",
                                )
                                 Box(Modifier.padding(end = TopAppBarDefaults.ActionIconPadding)) {
                                     Box {

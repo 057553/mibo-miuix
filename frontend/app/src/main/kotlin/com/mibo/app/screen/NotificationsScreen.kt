@@ -1,14 +1,9 @@
 package com.mibo.app.screen
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -29,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -50,7 +44,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +56,7 @@ import com.mibo.app.data.ProbeLog
 import com.mibo.app.data.Status
 import com.mibo.app.data.VerifiedKind
 import com.mibo.app.data.formatWeiboTime
+import com.mibo.app.ui.GlassSegmentedTabs
 import com.mibo.app.ui.NavState
 import com.mibo.app.ui.PinnedBarDensity
 import com.mibo.app.ui.Route
@@ -98,7 +92,6 @@ import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -113,9 +106,8 @@ internal val TwoRowFirstRowHeight = 56.dp
 internal val TwoRowSecondRowHeight = 44.dp
 
 /**
- * 通知页第二行（页签横栏）的行高：照搜索发现页热搜分类横栏的版式——
- * 40dp 全圆角胶囊（自绘页签横栏，规格照库 TabRowWithContour：height = 40.dp、cornerRadius = 20.dp）
- * 加上下各 8dp 留白。
+ * 通知页第二行（页签横栏）的行高：45dp 玻璃分段胶囊（GlassSegmentedTabs，
+ * 与首页顶栏同款）加上下留白。
  */
 private val NotificationTabsRowHeight = 56.dp
 
@@ -539,20 +531,12 @@ fun NotificationsScreen(
 }
 
 /**
- * 通知页页签横栏（自绘，替代 Miuix 的 TabRowWithContour）。
- *
- * 库的 TabRowWithContour 只收 List<String> 纯文本标签，格里放不下任何自定义内容，
- * 逐类未读红点无处可挂（首页 SegmentedTabRow 也是同因自绘）。这里照库的规格复刻观感：
- * 外层胶囊超椭圆底色 surface、外圆角 = 格圆角 20dp + 内边距 5dp = 25dp；选中药丸
- * surfaceContainer、圆角 20dp，位置以「格」为单位走 200ms 线性补间（与库内指示器同一条
- * 动画曲线）；格等宽平分、格间距 5dp；文字 14sp（= 库 body2），选中 Bold + onBackground、
- * 未选 Normal + onSurfaceVariantSummary。联动与原来一致：选中下标仍取 pager 的
- * currentPage（滑动 pager 时高亮跟随移动），点格仍走 onTabSelected 切页。
+ * 通知页页签横栏：玻璃分段胶囊（GlassSegmentedTabs，与首页顶栏同款，
+ * 跟随液态/高透主题；此前自绘复刻库 TabRowWithContour 的不透明灰轨白药丸，
+ * 不跟主题）。联动不变：选中下标取 pager 的 currentPage，点格走 onTabSelected。
  *
  * 红点：该类未读（App.notifTabUnread[tab] == true，与底栏红点同一套本地推导）时在
- * 文字右侧亮一颗 8dp error 红点，与通知行、消息页入口同款；「发出」是自己发的评论，
- * 按既有口径不算未读、永不标点。某类被真正看过后 App.markNotificationTabSeen 会重算
- * notifTabUnread，这里的点随之熄灭，不另设消除逻辑。
+ * 文字右侧亮一颗 8dp error 红点；「发出」按既有口径不算未读、永不标点。
  */
 @Composable
 private fun NotificationTabRow(
@@ -561,81 +545,17 @@ private fun NotificationTabRow(
     onTabSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MiuixTheme.colorScheme
-    // 首次组合直接落在当前选中格上（remember 初值），之后每次选中变化才滑动过去。
-    val indicatorPosition = remember { Animatable(selectedIndex.toFloat()) }
-    LaunchedEffect(selectedIndex) {
-        indicatorPosition.animateTo(selectedIndex.toFloat(), tween(200, easing = LinearEasing))
-    }
-    BoxWithConstraints(
-        modifier
-            .height(40.dp)
-            .squircleBackground(color = scheme.surface, cornerRadius = 25.dp)
-            .padding(5.dp),
-    ) {
-        val spacing = 5.dp
-        val tabWidth = if (tabs.isEmpty()) {
-            0.dp
-        } else {
-            (maxWidth - spacing * (tabs.size - 1)) / tabs.size
-        }
-        // 选中药丸：尺寸恒为一格宽，随动画位置平移。
-        Box(
-            Modifier
-                .offset(x = (tabWidth + spacing) * indicatorPosition.value)
-                .width(tabWidth)
-                .fillMaxHeight()
-                .squircleBackground(color = scheme.surfaceContainer, cornerRadius = 20.dp),
-        )
-        Row(
-            Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            tabs.forEachIndexed { index, tab ->
-                val selected = index == selectedIndex
-                val unread = tab != NotificationTab.SentComment &&
-                    App.notifTabUnread[tab] == true
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .selectable(
-                            selected = selected,
-                            role = Role.Tab,
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) { onTabSelected(index) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            text = tab.label,
-                            color = if (selected) {
-                                scheme.onBackground
-                            } else {
-                                scheme.onSurfaceVariantSummary
-                            },
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (unread) {
-                            Spacer(Modifier.width(4.dp))
-                            Box(
-                                Modifier
-                                    .size(8.dp)
-                                    .background(scheme.error, CircleShape),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
+    GlassSegmentedTabs(
+        tabs = tabs.map { it.label },
+        selectedIndex = selectedIndex,
+        onTabSelected = onTabSelected,
+        modifier = modifier,
+        glassLabel = "notifications_tabs",
+        badge = { index ->
+            tabs[index] != NotificationTab.SentComment &&
+                App.notifTabUnread[tabs[index]] == true
+        },
+    )
 }
 
 @Composable

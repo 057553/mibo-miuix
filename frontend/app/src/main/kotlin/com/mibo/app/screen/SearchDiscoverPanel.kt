@@ -90,7 +90,7 @@ import com.mibo.app.ui.components.LoadingState
 import com.mibo.app.ui.components.MemberBadge
 import com.mibo.app.ui.components.fmtCount
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import com.mibo.app.ui.GlassSegmentedTabs
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.Close
@@ -320,16 +320,15 @@ private fun HotSearchSectionHeader(state: SearchDiscoverState) {
         )
         return
     }
-    TabRowWithContour(
+    // 玻璃分段胶囊（与首页顶栏同款，跟随液态/高透主题）。
+    GlassSegmentedTabs(
         tabs = boards.map { it.label },
-        selectedTabIndex = boards.indexOf(current).coerceAtLeast(0),
+        selectedIndex = boards.indexOf(current).coerceAtLeast(0),
         onTabSelected = { index -> state.selectHotBoard(boards[index]) },
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = horizontalPadding, vertical = 8.dp),
-        // 按用户要求改成图二式全圆角胶囊分段条：高度 40、圆角拉满（选中白丸在灰轨里滑动）。
-        height = 40.dp,
-        cornerRadius = 20.dp,
+        glassLabel = "hot_search_tabs",
     )
 }
 

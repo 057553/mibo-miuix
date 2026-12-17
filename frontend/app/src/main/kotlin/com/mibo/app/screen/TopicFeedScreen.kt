@@ -75,6 +75,7 @@ import com.mibo.app.ui.twoRowListScrollAlpha
 import com.mibo.app.ui.pageContainerColor
 import com.mibo.app.ui.pinnedHeight
 import com.mibo.app.ui.AppBarSurface
+import com.mibo.app.ui.GlassSegmentedTabs
 import com.mibo.app.ui.LocalBackdrop
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
@@ -83,7 +84,6 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ListPopupDefaults
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.PullToRefresh
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
@@ -108,7 +108,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
 import com.mibo.app.ui.LocalLiquidBackdrop
 
-/** 话题页签行高：40dp 全圆角胶囊（TabRowWithContour）加上下各 8dp 留白，与通知页同一组数值。 */
+/** 话题页签行高：45dp 玻璃分段胶囊（GlassSegmentedTabs）加上下留白，与通知页同一组数值。 */
 private val TopicTabsRowHeight = 56.dp
 
 @Composable
@@ -332,17 +332,15 @@ fun TopicFeedScreen(nav: NavState, topic: String) {
                                 .height(TopicTabsRowHeight),
                             contentAlignment = Alignment.Center,
                         ) {
-                            // 页签横栏照通知页：全圆角胶囊 + 选中深灰药丸滑动指示，
-                            // 高度 40、圆角 20，与通知页同一组数值。
-                            TabRowWithContour(
+                            // 玻璃分段胶囊（与首页顶栏同款，跟随液态/高透主题）。
+                            GlassSegmentedTabs(
                                 tabs = channels.map { it.label },
-                                selectedTabIndex = pagerState.currentPage,
+                                selectedIndex = pagerState.currentPage,
                                 onTabSelected = { idx ->
                                     scope.launch { pagerState.animateScrollToPage(idx) }
                                 },
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding),
-                                height = 40.dp,
-                                cornerRadius = 20.dp,
+                                glassLabel = "topic_tabs",
                             )
                         }
                     }
