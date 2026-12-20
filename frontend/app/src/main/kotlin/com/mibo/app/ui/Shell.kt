@@ -292,6 +292,7 @@ internal sealed class FeedTabSpec {
 @Composable
 fun MainShell(nav: NavState) {
     val tab = nav.mainTab
+    var shareDrawerOpen by remember { mutableStateOf(false) }
     val holder = rememberSaveableStateHolder()
     val backdrop = rememberLayerBackdrop()
     val searchBackdrop = rememberLayerBackdrop()
@@ -1165,34 +1166,19 @@ fun MainShell(nav: NavState) {
             },
         ) {
             PinnedBarDensity {
-                MainTitleRow(
+                ShareTopBar(
                     tab = tab,
-                    nav = nav,
-                    guest = guest,
-                    meTitleColor = meTitleColor,
-                    collapsed = collapsed,
-                    titleHeightPx = barTitleHeightPx,
-                    searchQuery = feedSearchQuery,
-                    onSearchQueryChange = { next ->
-                        if (next != feedSearchQuery) discoverState.clearEditing()
-                        feedSearchQuery = next
-                        if (next.isBlank()) {
-                            homeResultsState.clearResults()
-                            if (!App.settings.searchHideHotSearch) {
-                                scope.launch { discoverState.ensureHotLoaded() }
-                            }
+                    onMenu = { shareDrawerOpen = true },
+                    onTitleClick = {
+                        if (tab == 0) App.requestFeedTop(scrollToTop = true)
+                        else nav.setTab(0)
+                    },
+                    onSearch = {
+                        if (tab == 0) openFeedSearch() else {
+                            nav.setTab(0)
+                            openFeedSearch()
                         }
                     },
-                    searchExpanded = feedSearchExpanded,
-                    onSearchOpen = openFeedSearch,
-                    onSearchCancel = cancelFeedSearch,
-                    onSearchSubmit = submitHomeSearch,
-                    showingResults = searchShowingResults,
-                    searchListState = searchListState,
-                    panelAlpha = { panelAlpha.value },
-                    onFilterMenuOpen = { searchFilterMenuOpen = true },
-                    onFeedTitleClick = { if (!feedPanelCovering) App.requestFeedTop(scrollToTop = true) },
-                    onEditProfile = { editProfileOpen = true },
                     modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
                 )
                 // 四宫格筛选钮的菜单：钮在结果态顶栏右上角（与返回键同行），菜单渲染在
@@ -1222,6 +1208,16 @@ fun MainShell(nav: NavState) {
                     }
                 }
             }
+        }
+
+        if (shareDrawerOpen) {
+            ShareDrawer(
+                onClose = { shareDrawerOpen = false },
+                onOpen = { route ->
+                    shareDrawerOpen = false
+                    nav.push(route)
+                },
+            )
         }
     }
 
@@ -3327,5 +3323,159 @@ private fun ProfileQuickSwitchMenu(
             )
         }
 
+    }
+}
+
+
+/* ================= Share Miuix: 顶栏与左侧抽屉 ================= */
+
+@Composable
+private fun ShareTopBar(
+    tab: Int,
+    onMenu: () -> Unit,
+    onTitleClick: () -> Unit,
+    onSearch: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val title = when (tab) {
+        0 -> "全部微博"
+        1 -> "消息"
+        else -> "热门"
+    }
+    val showArrow = tab == 0
+    Column(
+        modifier = modifier
+            .background(MiuixTheme.colorScheme.surface)
+            .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(FeedTitleRowHeight)
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .clickable { onMenu() }
+                    .testTag("share_menu_button"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(18.dp, 18.dp, 18.dp).forEach {
+                        Box(
+                            Modifier
+                                .width(it)
+                                .height(2.dp)
+                                .background(MiuixTheme.colorScheme.onSurface, androidx.compose.foundation.shape.RoundedCornerShape(1.dp)),
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(enabled = showArrow) { onTitleClick() }
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = title,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+                if (showArrow) {
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = "▾",
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .clickable { onSearch() }
+                    .testTag("share_search_button"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Search,
+                    contentDescription = "搜索",
+                    tint = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShareDrawer(
+    onClose: () -> Unit,
+    onOpen: (Route) -> Unit,
+) {
+    val ownUid = App.repo.session?.uid
+    val entries: List<Pair<String, () -> Unit>> = listOf(
+        "我的主页" to { onOpen(Route.Profile(ownUid)) },
+        "我的收藏" to { onOpen(Route.Favorites) },
+        "草稿箱" to { onOpen(Route.Drafts) },
+        "浏览历史" to { onOpen(Route.History) },
+        "关注分组" to { onOpen(Route.FollowGroups) },
+        "全部功能" to { onOpen(Route.AllFeatures) },
+        "设置" to { onOpen(Route.Settings) },
+    )
+    Box(Modifier.fillMaxSize().testTag("share_drawer")) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.35f))
+                .clickable { onClose() },
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(290.dp)
+                .background(MiuixTheme.colorScheme.surface)
+                .clickable { }
+                .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 20.dp),
+        ) {
+            Text(
+                text = if (ownUid.isNullOrBlank()) "未登录" else "Share Miuix",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 22.dp),
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (ownUid.isNullOrBlank()) "登录微博后可同步全部内容" else "微博账号 ${ownUid}",
+                fontSize = 12.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.padding(horizontal = 22.dp),
+            )
+            Spacer(Modifier.height(18.dp))
+            entries.forEach { (label, action) ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { action() }
+                        .padding(horizontal = 22.dp, vertical = 15.dp),
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 15.sp,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
     }
 }

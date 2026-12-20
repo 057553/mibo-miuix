@@ -142,8 +142,8 @@ enum class BottomBarItem(
         const val VerticalMaxCount: Int = 8
 
         /** 与旧版固定底栏一致：横栏胶囊 消息/微博/搜索，竖栏 发微博/我。 */
-        val DefaultHorizontal: List<BottomBarItem> = listOf(Messages, Feed, Search)
-        val DefaultVertical: List<BottomBarItem> = listOf(Publish, Profile)
+        val DefaultHorizontal: List<BottomBarItem> = listOf(Feed, Messages, Hot)
+        val DefaultVertical: List<BottomBarItem> = emptyList()
 
         fun fromKey(key: String?): BottomBarItem? =
             entries.firstOrNull { it.key == key }
@@ -397,37 +397,9 @@ class Settings(context: Context) {
      * 旧版单列表键 `bottom_bar_order` 若还在，做一次迁移拆分：前 3 项进横栏、
      * 其余进竖栏，写新键并删旧键；新键已存在则直接读新键。
      */
-    private val initialBottomBar: Pair<List<BottomBarItem>, List<BottomBarItem>> = run {
-        val rawHorizontal = sp.getString("bottom_bar_horizontal", null)
-        val rawVertical = sp.getString("bottom_bar_vertical", null)
-        if (rawHorizontal != null || rawVertical != null) {
-            BottomBarItem.parseHorizontal(rawHorizontal) to
-                BottomBarItem.parseVertical(rawVertical)
-        } else {
-            val legacy = sp.getString("bottom_bar_order", null)
-            if (legacy == null) {
-                BottomBarItem.DefaultHorizontal to BottomBarItem.DefaultVertical
-            } else {
-                val parsed = legacy.split(',')
-                    .mapNotNull { BottomBarItem.fromKey(it.trim()) }
-                    .distinct()
-                val horizontal = BottomBarItem.normalizeHorizontal(parsed.take(3))
-                val vertical = BottomBarItem.normalizeVertical(parsed.drop(3))
-                sp.edit()
-                    .putString(
-                        "bottom_bar_horizontal",
-                        BottomBarItem.encodeHorizontal(horizontal),
-                    )
-                    .putString(
-                        "bottom_bar_vertical",
-                        BottomBarItem.encodeVertical(vertical),
-                    )
-                    .remove("bottom_bar_order")
-                    .apply()
-                horizontal to vertical
-            }
-        }
-    }
+    // Share Miuix：底栏固定为微博 / 消息 / 热门三项（悬浮胶囊），忽略历史自定义项。
+    private val initialBottomBar: Pair<List<BottomBarItem>, List<BottomBarItem>> =
+        BottomBarItem.DefaultHorizontal to BottomBarItem.DefaultVertical
 
     /** 底栏横栏（胶囊）栏位，1~5 项。 */
     var bottomBarHorizontal by mutableStateOf(initialBottomBar.first)
