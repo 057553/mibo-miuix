@@ -156,13 +156,13 @@ fun AboutScreen(nav: NavState) {
             ) {
                 item(key = "app-header") {
                     AppHeader(
-                        appName = "Mibo",
+                        appName = "Share Miuix",
                         appVersion = versionText,
                         icon = appIcon,
                         modifier = Modifier.testTag("about_header"),
                         onVersionLongClick = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            clipboard?.setPrimaryClip(ClipData.newPlainText("mibo", "Mibo $versionText"))
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("share_miuix", "Share Miuix $versionText"))
                             App.toast("已复制版本信息")
                         },
                     )
@@ -177,11 +177,18 @@ fun AboutScreen(nav: NavState) {
                         insideMargin = PaddingValues(0.dp),
                     ) {
                         ArrowPreference(
-                            title = "开源仓库",
+                            title = "开源仓库（上游 Mibo）",
                             summary = "https://github.com/asoluya/mibo",
                             endActions = { Text("GitHub", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantActions) },
                             modifier = Modifier.testTag("about_repo"),
                             onClick = { openExternalUrl(context, "https://github.com/asoluya/mibo") },
+                        )
+                        ArrowPreference(
+                            title = "Share Miuix",
+                            summary = "https://github.com/057553/mibo-miuix",
+                            endActions = { Text("GitHub", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantActions) },
+                            modifier = Modifier.testTag("about_repo_miuix"),
+                            onClick = { openExternalUrl(context, "https://github.com/057553/mibo-miuix") },
                         )
                     }
                 }

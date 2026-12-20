@@ -513,7 +513,7 @@ private fun planCard(
             x, y, x + CONTENT_WIDTH, y + 2f,
             Paint().apply { color = COL_DIVIDER },
         )
-        canvas.drawText("来自 Mibo", x, baselineFor(footerPaint, y + 2f + 24f + 20f), footerPaint)
+        canvas.drawText("来自 Share Miuix", x, baselineFor(footerPaint, y + 2f + 24f + 20f), footerPaint)
     }
     var total = PAD
     for ((gap, block) in blocks) total += gap + block.height

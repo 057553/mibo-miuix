@@ -13,11 +13,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.mibo.app"
+        applicationId = "com.hengye.share.miuix"
         minSdk = 33
         targetSdk = 37
-        versionCode = 136
-        versionName = "2.46"
+        versionCode = 396
+        versionName = "3.9.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

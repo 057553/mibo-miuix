@@ -746,6 +746,7 @@ fun MainShell(nav: NavState) {
                     else nav.setTab(0)
                 }
                 BottomBarItem.Messages -> nav.setTab(1)
+                BottomBarItem.Hot -> nav.push(Route.HotPage)
                 BottomBarItem.Profile -> nav.setTab(2)
                 BottomBarItem.Search -> {
                     nav.setTab(0)

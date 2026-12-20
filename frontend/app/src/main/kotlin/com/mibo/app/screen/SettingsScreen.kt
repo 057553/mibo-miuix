@@ -1716,7 +1716,7 @@ fun NotifySettingsScreen(nav: NavState) {
                     ) {
                         ArrowPreference(
                             title = "自启动",
-                            summary = "去系统里允许 Mibo 自启动，重启手机后通知监测才能自己恢复",
+                            summary = "去系统里允许 Share Miuix 自启动，重启手机后通知监测才能自己恢复",
                             onClick = { openAutostartSettings(context) },
                             modifier = Modifier.testTag("notify_autostart"),
                         )

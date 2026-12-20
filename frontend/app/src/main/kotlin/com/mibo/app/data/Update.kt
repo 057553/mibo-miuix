@@ -134,10 +134,10 @@ object Updater {
     }.getOrNull()?.takeIf { it.isNotBlank() } ?: "0.0.0"
 
     /** 拉 release 列表，返回比 [current] 新的最高版本；已经是最新时返回 null。 */
-    suspend fun latest(current: String, includePrerelease: Boolean = true): UpdateInfo? =
-        withContext(Dispatchers.IO) {
-            parseLatest(fetchReleases().body, current, includePrerelease)
-        }
+    suspend fun latest(current: String, includePrerelease: Boolean = true): UpdateInfo? {
+        // Share Miuix：不跟随上游 Mibo 的发版通道（包名与签名不同，上游 APK 无法覆盖安装）。
+        return null
+    }
 
     private class Fetched(val body: String, val stale: Boolean)
 

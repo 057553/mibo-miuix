@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 import com.mibo.app.data.BottomBarItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Promotions
 import top.yukonga.miuix.kmp.icon.extended.All
 import top.yukonga.miuix.kmp.icon.extended.Contacts
 import top.yukonga.miuix.kmp.icon.extended.ContactsCircle
@@ -698,6 +699,7 @@ fun bottomBarItemIcon(item: BottomBarItem, selected: Boolean): ImageVector = whe
     BottomBarItem.Search -> MiuixIcons.Search
     BottomBarItem.Publish -> MiboIcons.Feather
     BottomBarItem.Profile -> if (selected) MiboIcons.ProfileFilled else MiboIcons.ProfileOutline
+    BottomBarItem.Hot -> MiuixIcons.Promotions
     BottomBarItem.Notifications -> MiboIcons.Bell
     BottomBarItem.Topic -> MiboIcons.Topic
     BottomBarItem.Nearby -> MiuixIcons.Location

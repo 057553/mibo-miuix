@@ -70,6 +70,15 @@ import com.mibo.app.data.StatusMemory
 import com.mibo.app.data.normalizeWeiboMediaUrl
 import com.mibo.app.data.superTopicId
 import com.mibo.app.screen.AboutScreen
+import com.mibo.app.screen.AllFeaturesScreen
+import com.mibo.app.screen.ArticleScreen
+import com.mibo.app.screen.FollowGroupsScreen
+import com.mibo.app.screen.HotPageScreen
+import com.mibo.app.screen.MusicScreen
+import com.mibo.app.screen.PhotoEditScreen
+import com.mibo.app.screen.QaScreen
+import com.mibo.app.screen.ScanScreen
+import com.mibo.app.screen.StoryScreen
 import com.mibo.app.screen.AccountRelatedScreen
 import com.mibo.app.screen.AccountsScreen
 import com.mibo.app.screen.BarPositionScreen
@@ -819,6 +828,15 @@ private fun RouteContent(route: Route, nav: NavState) {
         is Route.Images -> ImageViewerScreen(nav, route.pics, route.index, route.editableAvatar)
         is Route.Video -> VideoScreen(nav, route.url, route.title, route.isLive, route.altUrl, route.oid)
         is Route.Vote -> VoteScreen(nav, route.voteId)
+        Route.AllFeatures -> AllFeaturesScreen(nav)
+        Route.HotPage -> HotPageScreen(nav)
+        Route.FollowGroups -> FollowGroupsScreen(nav)
+        Route.Story -> StoryScreen(nav)
+        Route.Article -> ArticleScreen(nav)
+        Route.Music -> MusicScreen(nav)
+        Route.Qa -> QaScreen(nav)
+        Route.PhotoEdit -> PhotoEditScreen(nav)
+        Route.Scan -> ScanScreen(nav)
     }
 }
 

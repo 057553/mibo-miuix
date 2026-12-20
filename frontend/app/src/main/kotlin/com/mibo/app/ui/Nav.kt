@@ -169,6 +169,15 @@ sealed interface Route {
     ) : Route
     data class Video(val url: String, val title: String, val isLive: Boolean = false, val altUrl: String = "", val oid: String = "") : Route
     data class Vote(val voteId: String) : Route
+    data object AllFeatures : Route
+    data object HotPage : Route
+    data object FollowGroups : Route
+    data object Story : Route
+    data object Article : Route
+    data object Music : Route
+    data object Qa : Route
+    data object PhotoEdit : Route
+    data object Scan : Route
 }
 
 class NavEntry(

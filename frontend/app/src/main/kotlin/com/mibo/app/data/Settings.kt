@@ -121,6 +121,7 @@ enum class BottomBarItem(
     Search("search", "搜索", BottomBarCategory.Core, "展开首页微博与用户搜索"),
     Publish("publish", "发微博", BottomBarCategory.Core, "打开发布新微博编辑器"),
     Profile("profile", "我", BottomBarCategory.Core, "切换至「我」页面"),
+    Hot("hot", "热门", BottomBarCategory.Discovery, "打开热门页（热搜与榜单）"),
     Notifications("notifications", "通知", BottomBarCategory.Discovery, "跳转 @我、评论与赞通知页"),
     Topic("topic", "超话", BottomBarCategory.Discovery, "跳转超话广场"),
     Nearby("nearby", "附近", BottomBarCategory.Discovery, "跳转附近微博"),

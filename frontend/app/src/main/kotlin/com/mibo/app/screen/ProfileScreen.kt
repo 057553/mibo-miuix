@@ -159,6 +159,7 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.All
 import top.yukonga.miuix.kmp.icon.extended.Ok
 import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.icon.extended.Undo
@@ -1323,6 +1324,24 @@ fun ProfileHubContent(
                         startAction = { HubRowIcon(MeIcons.History) },
                         modifier = Modifier.testTag("hub_history"),
                         onClick = { nav.push(Route.History) },
+                    )
+                }
+            }
+
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                    cornerRadius = CardDefaults.CornerRadius,
+                    insideMargin = PaddingValues(0.dp),
+                ) {
+                    ArrowPreference(
+                        title = "全部功能",
+                        summary = "按 Share 模块分组的功能入口",
+                        startAction = { HubRowIcon(MiuixIcons.All) },
+                        modifier = Modifier.testTag("hub_all_features"),
+                        onClick = { nav.push(Route.AllFeatures) },
                     )
                 }
             }
