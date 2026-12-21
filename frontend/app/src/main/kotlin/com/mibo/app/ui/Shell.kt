@@ -1263,8 +1263,8 @@ fun MainShell(nav: NavState) {
 
         AnimatedVisibility(
             visible = shareDrawerOpen,
-            enter = slideInHorizontally { -it } + fadeIn,
-            exit = slideOutHorizontally { -it } + fadeOut,
+            enter = slideInHorizontally { -it } + fadeIn(),
+            exit = slideOutHorizontally { -it } + fadeOut(),
         ) {
             ShareDrawer(
                 onClose = { shareDrawerOpen = false },
