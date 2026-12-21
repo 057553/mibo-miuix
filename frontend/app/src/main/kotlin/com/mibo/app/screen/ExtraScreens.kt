@@ -1,6 +1,7 @@
 package com.mibo.app.screen
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mibo.app.App
@@ -246,7 +248,7 @@ fun AllFeaturesScreen(nav: NavState) {
     }
 }
 
-/** 热门页：实时 / 全部热搜 / 文娱 / 社会 / 生活 五个榜单，数据走真实热搜接口。 */
+/** 热门页：微博热搜（两列榜单）+ 分类 Tab，数据走真实热搜接口。 */
 @Composable
 fun HotPageScreen(nav: NavState) {
     val boards = HotBoard.entries
@@ -271,17 +273,11 @@ fun HotPageScreen(nav: NavState) {
 
     MiuixPage(nav, "热门", "hot_page") {
         item(key = "tabs") {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = CardDefaults.CornerRadius,
-                insideMargin = PaddingValues(0.dp),
-            ) {
-                TabRow(
-                    tabs = boards.map { it.label },
-                    selectedTabIndex = boardIndex,
-                    onTabSelected = { boardIndex = it },
-                )
-            }
+            TabRow(
+                tabs = boards.map { it.label },
+                selectedTabIndex = boardIndex,
+                onTabSelected = { boardIndex = it },
+            )
         }
         val list = items
         when {
@@ -291,21 +287,103 @@ fun HotPageScreen(nav: NavState) {
             }
             list.isEmpty() -> item(key = "empty") { EmptyState("${board.label}暂时没有内容") }
             else -> {
-                item(key = "card") {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = CardDefaults.CornerRadius,
-                        insideMargin = PaddingValues(0.dp),
+                item(key = "hot_title") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column {
-                            list.forEachIndexed { index, item ->
-                                if (index > 0) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                                HotSearchRow(item = item, horizontalPadding = 16.dp) {
-                                    if (item.scheme.isNotBlank()) linkHandler(item.scheme)
-                                    else App.toast("该条目暂无跳转链接")
+                        Icon(
+                            imageVector = MiuixIcons.Search,
+                            contentDescription = null,
+                            tint = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "微博热搜",
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+                items((list.size + 1) / 2) { rowIndex ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        for (col in 0..1) {
+                            val index = rowIndex * 2 + col
+                            if (index < list.size) {
+                                val item = list[index]
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            if (item.scheme.isNotBlank()) linkHandler(item.scheme)
+                                            else App.toast("该条目暂无跳转链接")
+                                        }
+                                        .padding(vertical = 8.dp),
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = (index + 1).toString(),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = when (index) {
+                                                0 -> Color(0xFFFF3B30)
+                                                1 -> Color(0xFFFF9500)
+                                                2 -> Color(0xFFFFB340)
+                                                else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                            },
+                                            modifier = Modifier.width(18.dp),
+                                        )
+                                        Text(
+                                            text = item.title,
+                                            fontSize = 14.sp,
+                                            color = MiuixTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        val tag = item.label
+                                        if (tag.isNotBlank()) {
+                                            Spacer(Modifier.width(4.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .background(Color(0xFFFF9500), RoundedCornerShape(3.dp))
+                                                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                                            ) {
+                                                Text(tag, fontSize = 10.sp, color = Color.White)
+                                            }
+                                        }
+                                    }
                                 }
+                            } else {
+                                Spacer(Modifier.weight(1f))
                             }
                         }
+                    }
+                }
+                item(key = "more_hot") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { nav.push(Route.Topic()) }
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "更多热搜",
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = ">",
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.primary,
+                        )
                     }
                 }
             }

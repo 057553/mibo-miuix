@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mibo.app.App
 import com.mibo.app.data.MessageItem
+import com.mibo.app.data.NotificationTab
 import com.mibo.app.data.chatPlainText
 import com.mibo.app.data.formatWeiboTime
 import com.mibo.app.data.shouldOfferLocalConversationDelete
@@ -57,6 +58,11 @@ import com.mibo.app.ui.components.navBottomPadding
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.extended.Favorites
+import top.yukonga.miuix.kmp.icon.extended.Messages
+import top.yukonga.miuix.kmp.icon.extended.Community
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -130,10 +136,15 @@ fun MessagesScreen(
 ) {
     val scope = rememberCoroutineScope()
     val items = state.items
+    val filtered = items.filter {
+        query.isBlank() || it.user?.name.orEmpty().contains(query.trim(), ignoreCase = true) ||
+            chatPlainText(it.text).contains(query.trim(), ignoreCase = true)
+    }
     val listState = state.listState
     val pullState = rememberPullToRefreshState()
     var pendingDelete by remember { mutableStateOf<MessageItem?>(null) }
     var pendingLocalDelete by remember { mutableStateOf<Pair<MessageItem, String>?>(null) }
+    var query by remember { mutableStateOf("") }
 
     // 首次进入消息页静默取最新数据：只换内容，不播放下拉动画；切回时保留已读位置。
     LaunchedEffect(state) {
@@ -163,9 +174,31 @@ fun MessagesScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
+            item(key = "share_search") {
+                TextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                        .testTag("message_search"),
+                    label = "搜索",
+                    maxLines = 1,
+                )
+            }
             if (!App.repo.guest) {
-                item {
-                    NotificationEntryRow { nav.push(Route.Notifications()) }
+                item(key = "share_entries") {
+                    Column(Modifier.padding(horizontal = 6.dp)) {
+                        ShareMessageEntry("我的微博和评论", MiuixIcons.Community) {
+                            nav.push(Route.Notifications(NotificationTab.AtWeibo))
+                        }
+                        ShareMessageEntry("收到的评论", MiuixIcons.Messages) {
+                            nav.push(Route.Notifications(NotificationTab.Comment))
+                        }
+                        ShareMessageEntry("收到的赞", MiuixIcons.Favorites) {
+                            nav.push(Route.Notifications(NotificationTab.Like))
+                        }
+                    }
                 }
             }
             if (items.isEmpty()) {
@@ -179,7 +212,7 @@ fun MessagesScreen(
                     }
                 }
             }
-            itemsIndexed(items, key = { index, item -> "${item.id.ifBlank { item.scheme }}#$index" }) { index, item ->
+            itemsIndexed(filtered, key = { index, item -> "${item.id.ifBlank { item.scheme }}#$index" }) { index, item ->
                 val uid = item.user?.id.orEmpty()
                 val chatKey = item.chatKey()
                 MessageRow(
@@ -368,5 +401,41 @@ private fun MessageRow(
                     .background(Color(0xFFFF3B30), CircleShape),
             )
         }
+    }
+}
+
+
+@Composable
+private fun ShareMessageEntry(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .background(MiuixTheme.colorScheme.primary, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = title,
+            fontSize = 16.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+        )
     }
 }
