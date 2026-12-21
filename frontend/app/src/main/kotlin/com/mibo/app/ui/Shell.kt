@@ -500,7 +500,7 @@ fun MainShell(nav: NavState) {
             "全部微博" to FeedTabSelection(FeedTabItem.Recommend),
             "关注" to FeedTabSelection(FeedTabItem.Follow),
             "热门" to FeedTabSelection(FeedTabItem.HotSearch),
-        ) + feedGroups.map { "分组 · ${it.name}" to FeedTabSelection(FeedTabItem.Group, it) }
+        ) + feedGroups.map { "分组 · ${it.title}" to FeedTabSelection(FeedTabItem.Group, it) }
 
     val followIndex = feedTabs.indexOfFirst { it.isFollow }.coerceAtLeast(0)
     val initialPage = feedTabs.indexOfFirst { it.key == App.settings.feedTabKey }.takeIf { it >= 0 }
