@@ -683,6 +683,14 @@ fun MainShell(nav: NavState) {
         discoverState.clearEditing()
         feedSearchExpanded = false
     }
+    // 消息页搜索胶囊点击进来：切回首页并展开搜索面板（Share 交互对齐：搜索进独立搜索页，而非消息页就地筛选）。
+    LaunchedEffect(App.pendingOpenSearchPage) {
+        if (App.pendingOpenSearchPage) {
+            App.consumeOpenSearchPage()
+            nav.setTab(0)
+            openFeedSearch()
+        }
+    }
     val closeFeedSearchImmediately: suspend () -> Unit = {
         keyboard?.hide()
         focusManager.clearFocus()

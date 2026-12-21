@@ -144,12 +144,7 @@ fun MessagesScreen(
     state: MessagesTabState = remember { MessagesTabState() },
 ) {
     val scope = rememberCoroutineScope()
-    var query by remember { mutableStateOf("") }
     val items = state.items
-    val filtered = items.filter {
-        query.isBlank() || it.user?.name.orEmpty().contains(query.trim(), ignoreCase = true) ||
-            chatPlainText(it.text).contains(query.trim(), ignoreCase = true)
-    }
     val listState = state.listState
     val pullState = rememberPullToRefreshState()
     var pendingDelete by remember { mutableStateOf<MessageItem?>(null) }
@@ -184,10 +179,8 @@ fun MessagesScreen(
             verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
             item(key = "share_search") {
-                // Share 风格搜索胶囊：未聚焦时居中显示放大镜 +「搜索」占位（主题表面色胶囊，无玻璃）；
-                // 聚焦后进入输入态，输入实时过滤会话列表（联系人名与摘要均参与匹配，功能不丢）。
-                var searchFocused by remember { mutableStateOf(false) }
-                val searchFocusRequester = remember { FocusRequester() }
+                // Share 风格搜索胶囊：仅作为搜索页入口（Share 交互对齐——主页面搜索进独立搜索页，
+                // 不做消息页就地筛选；点击切回首页并展开搜索面板，胶囊样式保留）。
                 val searchScheme = MiuixTheme.colorScheme
                 val capsuleShape = CircleShape
                 Box(
@@ -201,67 +194,19 @@ fun MessagesScreen(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                        ) { if (!searchFocused) {
-                            searchFocused = true
-                            searchFocusRequester.requestFocus()
-                        } },
+                        ) { App.requestOpenSearchPage() },
                 ) {
-                    if (searchFocused) {
-                        BasicTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(40.dp)
-                                .focusRequester(searchFocusRequester)
-                                .onFocusChanged { searchFocused = it.isFocused || query.isNotEmpty() },
-                            textStyle = TextStyle(
-                                color = searchScheme.onSurface,
-                                fontSize = 15.sp,
-                            ),
-                            singleLine = true,
-                            cursorBrush = SolidColor(searchScheme.primary),
-                            decorationBox = { inner ->
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(
-                                        MiuixIcons.Search, "搜索",
-                                        Modifier.size(18.dp), tint = searchScheme.onSurfaceSecondary,
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Box {
-                                        if (query.isEmpty()) {
-                                            Text(
-                                                "搜索",
-                                                fontSize = 15.sp,
-                                                color = searchScheme.onSurfaceSecondary,
-                                            )
-                                        }
-                                        inner()
-                                    }
-                                }
-                            },
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            MiuixIcons.Search, "搜索",
+                            Modifier.size(18.dp), tint = searchScheme.onSurfaceSecondary,
                         )
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                ) { searchFocused = true },
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                MiuixIcons.Search, "搜索",
-                                Modifier.size(18.dp), tint = searchScheme.onSurfaceSecondary,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text("搜索", fontSize = 15.sp, color = searchScheme.onSurfaceSecondary)
-                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text("搜索", fontSize = 15.sp, color = searchScheme.onSurfaceSecondary)
                     }
                 }
             }
@@ -291,7 +236,7 @@ fun MessagesScreen(
                     }
                 }
             }
-            itemsIndexed(filtered, key = { index, item -> "${item.id.ifBlank { item.scheme }}#$index" }) { index, item ->
+            itemsIndexed(items, key = { index, item -> "${item.id.ifBlank { item.scheme }}#$index" }) { index, item ->
                 val uid = item.user?.id.orEmpty()
                 val chatKey = item.chatKey()
                 MessageRow(

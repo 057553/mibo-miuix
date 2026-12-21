@@ -197,6 +197,18 @@ object App {
         pendingOpenHotSearch = false
     }
 
+    /** 消息页搜索胶囊点击后待打开首页搜索面板的标记，由首页消费后清空（Share 交互：搜索进独立搜索页）。 */
+    var pendingOpenSearchPage by mutableStateOf(false)
+        private set
+
+    fun requestOpenSearchPage() {
+        pendingOpenSearchPage = true
+    }
+
+    fun consumeOpenSearchPage() {
+        pendingOpenSearchPage = false
+    }
+
     fun enqueueDeepLink(rawUrl: String?) {
         val trimmed = rawUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return
         pendingDeepLink = trimmed
