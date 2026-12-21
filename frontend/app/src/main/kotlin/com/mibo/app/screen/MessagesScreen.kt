@@ -135,6 +135,7 @@ fun MessagesScreen(
     state: MessagesTabState = remember { MessagesTabState() },
 ) {
     val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
     val items = state.items
     val filtered = items.filter {
         query.isBlank() || it.user?.name.orEmpty().contains(query.trim(), ignoreCase = true) ||
@@ -144,7 +145,6 @@ fun MessagesScreen(
     val pullState = rememberPullToRefreshState()
     var pendingDelete by remember { mutableStateOf<MessageItem?>(null) }
     var pendingLocalDelete by remember { mutableStateOf<Pair<MessageItem, String>?>(null) }
-    var query by remember { mutableStateOf("") }
 
     // 首次进入消息页静默取最新数据：只换内容，不播放下拉动画；切回时保留已读位置。
     LaunchedEffect(state) {
