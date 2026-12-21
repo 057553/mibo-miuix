@@ -296,7 +296,7 @@ fun HotPageScreen(nav: NavState, embeddedTopInset: androidx.compose.ui.unit.Dp? 
                         Icon(
                             imageVector = MiuixIcons.Search,
                             contentDescription = null,
-                            tint = MiuixTheme.colorScheme.primary,
+                            tint = Color(0xFFFF3B30),
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(Modifier.width(6.dp))
@@ -307,7 +307,8 @@ fun HotPageScreen(nav: NavState, embeddedTopInset: androidx.compose.ui.unit.Dp? 
                         )
                     }
                 }
-                items((list.size + 1) / 2) { rowIndex ->
+                val rowCount = (list.size + 1) / 2 + if (list.size % 2 == 0) 1 else 0
+                items(rowCount) { rowIndex ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -332,18 +333,6 @@ fun HotPageScreen(nav: NavState, embeddedTopInset: androidx.compose.ui.unit.Dp? 
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            text = (index + 1).toString(),
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = when (index) {
-                                                0 -> Color(0xFFFF3B30)
-                                                1 -> Color(0xFFFF9500)
-                                                2 -> Color(0xFFFFB340)
-                                                else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
-                                            },
-                                            modifier = Modifier.width(18.dp),
-                                        )
-                                        Text(
                                             text = item.title,
                                             fontSize = 14.sp,
                                             color = MiuixTheme.colorScheme.onSurface,
@@ -356,12 +345,33 @@ fun HotPageScreen(nav: NavState, embeddedTopInset: androidx.compose.ui.unit.Dp? 
                                             Spacer(Modifier.width(4.dp))
                                             Box(
                                                 modifier = Modifier
-                                                    .background(Color(0xFFFF9500), RoundedCornerShape(3.dp))
+                                                    .background(if (tag.contains("新") || tag.contains("沸")) Color(0xFFFF3B30) else Color(0xFFFF9500), RoundedCornerShape(3.dp))
                                                     .padding(horizontal = 4.dp, vertical = 1.dp),
                                             ) {
                                                 Text(tag, fontSize = 10.sp, color = Color.White)
                                             }
                                         }
+                                    }
+                                }
+                            } else if (col == 1 && rowIndex == rowCount - 1) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { nav.push(Route.Topic()) }
+                                        .padding(vertical = 8.dp),
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "更多热搜",
+                                            fontSize = 14.sp,
+                                            color = Color(0xFFFF9500),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = ">",
+                                            fontSize = 14.sp,
+                                            color = Color(0xFFFF9500),
+                                        )
                                     }
                                 }
                             } else {
@@ -370,28 +380,7 @@ fun HotPageScreen(nav: NavState, embeddedTopInset: androidx.compose.ui.unit.Dp? 
                         }
                     }
                 }
-                item(key = "more_hot") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { nav.push(Route.Topic()) }
-                            .padding(vertical = 10.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "更多热搜",
-                            fontSize = 13.sp,
-                            color = MiuixTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = ">",
-                            fontSize = 13.sp,
-                            color = MiuixTheme.colorScheme.primary,
-                        )
-                    }
-                }
+
             }
         }
     }

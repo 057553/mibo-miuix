@@ -2441,7 +2441,7 @@ fun FloatingBottomBar(
         // 组件自带的 1dp dropShadow 在 squircleBackground 之前绘制、glassPanel 的 shadow=null
         // 关不掉它，故在调用处把 shadowElevation 压到 0，胶囊外圈不留阴影。
         val backdrop = LocalBackdrop.current
-        val glassActive = blurEffectsEnabled() && backdrop != null
+        val glassActive = false
         val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
         // 大小缩放只套在胶囊与展开钮本体上，定位锚点仍按钉住密度；但内容变宽后
         // 固定边距排不下（276dp 内容 × 比例 + 12dp 间隔 + 两边边距要装进屏宽），
@@ -2458,7 +2458,7 @@ fun FloatingBottomBar(
         // 胶囊总宽保持 3 项时的宽度（3×64 + 2×4 间隔），边距与展开钮位置都不用动。
         val primaryItems = remember(items) { BottomBarItem.normalizeHorizontal(items) }
         val itemWidth = if (primaryItems.size <= 3) {
-            64.dp
+            62.dp
         } else {
             ((200f - 4f * (primaryItems.size - 1)) / primaryItems.size).dp
         }
@@ -2467,8 +2467,7 @@ fun FloatingBottomBar(
         // 开关关时原样走 Miuix FloatingNavigationBar + coolBarGlassPanel。
         var systemGlassFailed by remember { mutableStateOf(false) }
         val systemGlassPresent = remember { SystemGlassProbe.methodsPresent() }
-        val systemGlass = App.settings.systemGlassExperimental && !systemGlassFailed &&
-            systemGlassPresent
+        val systemGlass = false
         // 液态选中胶囊：位置弹簧滑动、速度拉伸、纵向压扁（参考 AndroidLiquidGlass bottom tabs）。
         // 当前页不在横栏里时（如横栏是 #/主页/搜索、人在「我」页）selectedPos = -1：
         // 指示胶囊淡出隐藏、位置保持上次落点，不要钳到 0 错亮左一（2026-12-13 截图 bug）。
@@ -2640,7 +2639,8 @@ fun FloatingBottomBar(
                     val selected = when (item) {
                         BottomBarItem.Feed -> tab == 0
                         BottomBarItem.Messages -> tab == 1
-                        BottomBarItem.Profile -> tab == 2
+                        BottomBarItem.Profile -> false
+                        BottomBarItem.Hot -> tab == 2
                         else -> false
                     }
                     FloatingTabItem(
@@ -2725,12 +2725,7 @@ fun FloatingBottomBar(
                                 Modifier
                             },
                         ),
-                    color = if (glassActive) {
-                        Color.Transparent
-                    } else {
-                        // 玻璃不可用时回退实色胶囊，透明度仍跟随滑杆。
-                        MiuixTheme.colorScheme.surfaceContainer.copy(alpha = App.settings.barGlassAlpha)
-                    },
+                    color = MiuixTheme.colorScheme.surfaceContainer,
                     horizontalAlignment = Alignment.Start,
                     defaultWindowInsetsPadding = false,
                 ) { barRow() }
@@ -2880,46 +2875,25 @@ private fun FloatingTabItem(
     icon: ImageVector,
     selectedIcon: ImageVector,
     label: String,
-    // 条目宽度：默认 64dp；横栏超过 3 项时由调用方等比收窄，胶囊总宽不变。
-    itemWidth: Dp = 64.dp,
-    // 未读小红点（仅「消息」项用）：叠在图标右上角，不占布局、不改条目尺寸。
+    itemWidth: Dp = 62.dp,
     showDot: Boolean = false,
-    // 未读数角标（「消息」被隐藏时转移到「我」项）：红色 +N，叠在图标右上角。
     badgeCount: Int = 0,
-    // 底栏横滑期间的视觉高亮覆盖（v1.99）：非 null 时图标/tint 按它画，
-    // 让用户预知松手会打开哪个；无障碍语义仍用真实的 selected，不受覆盖影响。
     highlightOverride: Boolean? = null,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MiuixTheme.colorScheme
     val shownSelected = highlightOverride ?: selected
-    // 选中项图标与文字都按强调色（与顶栏分段一致，参考微信底栏选中即变色）。
-    // 底栏图标本身 HDR 增亮（不只是胶囊框）。
-    val tint = hdrBoost(
-        if (shownSelected) {
-            colorScheme.primary
-        } else {
-            colorScheme.onSurface.copy(alpha = FloatingNavigationBarDefaults.UnselectedAlpha)
-        },
-        colorScheme.background.luminance() < 0.5f,
-    )
+    // Share 口径：三项都显示标题，只有选中项额外显示 20dp 图标，图标与标题水平居中。
+    val tint = if (shownSelected) {
+        colorScheme.primary
+    } else {
+        colorScheme.onSurface.copy(alpha = FloatingNavigationBarDefaults.UnselectedAlpha)
+    }
     val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    // 按压胀大（液态感）：旧版收缩 0.90 点按瞬间切页几乎看不见，
-    // 改为朝手指胀到 1.18，松开弹簧回弹。
-    val pressScale = animateFloatAsState(
-        targetValue = if (pressed) 1.18f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
-        label = "tabPressScale",
-    )
-    Column(
+    Row(
         modifier
             .width(itemWidth)
             .height(52.dp)
-            .graphicsLayer {
-                scaleX = pressScale.value
-                scaleY = pressScale.value
-            }
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -2928,35 +2902,43 @@ private fun FloatingTabItem(
                 onLongClick = onLongClick,
             )
             .semantics { this.selected = selected },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 底栏只留图标不留文字（用户 2026-11-29 定）；label 只作无障碍描述。
-        Box {
-            Image(
-                imageVector = if (shownSelected) selectedIcon else icon,
-                contentDescription = label,
-                modifier = Modifier.size(26.dp),
-                colorFilter = ColorFilter.tint(tint),
-            )
-            if (showDot) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 3.dp, y = (-3).dp)
-                        .size(8.dp)
-                        .background(colorScheme.error, CircleShape),
+        if (shownSelected) {
+            Box {
+                Image(
+                    imageVector = selectedIcon,
+                    contentDescription = label,
+                    modifier = Modifier.size(20.dp),
+                    colorFilter = ColorFilter.tint(tint),
                 )
+                if (showDot) {
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 2.dp, y = (-2).dp)
+                            .size(8.dp)
+                            .background(colorScheme.error, CircleShape),
+                    )
+                }
+                if (badgeCount > 0) {
+                    UnreadCountBadge(
+                        count = badgeCount,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 8.dp, y = (-5).dp),
+                    )
+                }
             }
-            if (badgeCount > 0) {
-                UnreadCountBadge(
-                    count = badgeCount,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 10.dp, y = (-6).dp),
-                )
-            }
+            Spacer(Modifier.width(4.dp))
         }
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            color = tint,
+            maxLines = 1,
+        )
     }
 }
 

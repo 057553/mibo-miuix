@@ -116,7 +116,7 @@ fun hdrBoost(color: Color, isDark: Boolean): Color {
 
 /** 模糊效果恒定开启（原设置开关已按用户要求去掉）：顶栏与玻璃面始终采样 backdrop。 */
 @Composable
-fun blurEffectsEnabled(): Boolean = true
+fun blurEffectsEnabled(): Boolean = false
 
 /** 模糊关掉时连 backdrop 的录制一起省掉：没人采样它，这个图层每帧重录就是纯浪费。 */
 fun Modifier.layerBackdropIf(enabled: Boolean, backdrop: LayerBackdrop): Modifier =

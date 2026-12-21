@@ -444,14 +444,8 @@ fun StatusCard(
             }
         }
     }
-    // Share Miuix：每条微博做成圆角卡片，卡片之间留空隙。
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(scheme.surfaceContainer),
-    ) {
+    // Share 口径：信息流为通栏平铺，无卡片底色与圆角，条间一条细分隔线。
+    Column(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
