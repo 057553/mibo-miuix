@@ -189,7 +189,7 @@ fun MessagesScreen(
             if (!App.repo.guest) {
                 item(key = "share_entries") {
                     Column(Modifier.padding(horizontal = 6.dp)) {
-                        ShareMessageEntry("我的微博和评论", MiuixIcons.Community) {
+                        ShareMessageEntry("@我的微博和评论", MiuixIcons.Community) {
                             nav.push(Route.Notifications(NotificationTab.AtWeibo))
                         }
                         ShareMessageEntry("收到的评论", MiuixIcons.Messages) {

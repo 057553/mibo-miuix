@@ -128,6 +128,7 @@ import com.mibo.app.data.feedTabOptions
 import com.mibo.app.data.currentCoords
 import com.mibo.app.data.hasLocationPermission
 import com.mibo.app.data.nearbyCoords
+import com.mibo.app.screen.HotTabScreen
 import com.mibo.app.screen.BindSearchSuggestionsEffect
 import com.mibo.app.screen.FeedFilter
 import com.mibo.app.screen.FeedStore
@@ -293,6 +294,7 @@ internal sealed class FeedTabSpec {
 fun MainShell(nav: NavState) {
     val tab = nav.mainTab
     var shareDrawerOpen by remember { mutableStateOf(false) }
+    BackHandler(enabled = shareDrawerOpen) { shareDrawerOpen = false }
     val holder = rememberSaveableStateHolder()
     val backdrop = rememberLayerBackdrop()
     val searchBackdrop = rememberLayerBackdrop()
@@ -747,7 +749,7 @@ fun MainShell(nav: NavState) {
                     else nav.setTab(0)
                 }
                 BottomBarItem.Messages -> nav.setTab(1)
-                BottomBarItem.Hot -> nav.push(Route.HotPage)
+                BottomBarItem.Hot -> nav.setTab(2)
                 BottomBarItem.Profile -> nav.setTab(2)
                 BottomBarItem.Search -> {
                     nav.setTab(0)
@@ -857,20 +859,11 @@ fun MainShell(nav: NavState) {
                                     },
                                 )
                                 1 -> if (guest) {
-                                    LocalMessagesPlaceholder(nav, pageTopInset)
+                                    LocalMessagesPlaceholder(nav, topBarHeight)
                                 } else {
-                                    MessagesScreen(nav, pageTopInset, state = messagesState)
+                                    MessagesScreen(nav, topBarHeight, state = messagesState)
                                 }
-                                else -> ProfileHubContent(
-                                    nav = nav,
-                                    guest = guest,
-                                    modifier = Modifier.fillMaxSize(),
-                                    topInset = pageTopInset,
-                                    extraBottom = FloatingBarContentGap,
-                                    listState = profileListState,
-                                    state = profileTabState,
-                                    onActiveCover = { profileActiveCover = it },
-                                )
+                                else -> HotTabScreen(nav, topBarHeight)
                             }
                         }
                     }
@@ -1396,7 +1389,7 @@ private fun MainBarUnderlay(
             )
         }
         AnimatedVisibility(
-            visible = tab == 0 && feedHasTabs && !searchExpanded,
+            visible = false,
             enter = fadeIn(tween(200)),
             exit = fadeOut(tween(150)),
         ) {
@@ -2464,7 +2457,8 @@ fun FloatingBottomBar(
             when (item) {
                 BottomBarItem.Feed -> tab == 0
                 BottomBarItem.Messages -> tab == 1
-                BottomBarItem.Profile -> tab == 2
+                BottomBarItem.Profile -> false
+                BottomBarItem.Hot -> tab == 2
                 else -> false
             }
         }
@@ -2597,7 +2591,7 @@ fun FloatingBottomBar(
                         val itemsNow = primaryItemsNow
                         val settlePos = when (target?.let { itemsNow.getOrNull(it) }) {
                             BottomBarItem.Feed, BottomBarItem.Messages,
-                            BottomBarItem.Profile -> target ?: selectedPosNow
+                            BottomBarItem.Profile, BottomBarItem.Hot -> target ?: selectedPosNow
                             BottomBarItem.Search -> itemsNow.indexOf(BottomBarItem.Feed)
                                 .takeIf { it >= 0 } ?: selectedPosNow
                             else -> selectedPosNow

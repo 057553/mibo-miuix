@@ -251,7 +251,7 @@ fun AllFeaturesScreen(nav: NavState) {
 
 /** 热门页：微博热搜（两列榜单）+ 分类 Tab，数据走真实热搜接口。 */
 @Composable
-fun HotPageScreen(nav: NavState) {
+fun HotPageScreen(nav: NavState, embeddedTopInset: androidx.compose.ui.unit.Dp? = null) {
     val boards = HotBoard.entries
     var boardIndex by remember { mutableIntStateOf(0) }
     val board = boards[boardIndex]
@@ -272,7 +272,7 @@ fun HotPageScreen(nav: NavState) {
     }
     LaunchedEffect(board) { load(board) }
 
-    MiuixPage(nav, "热门", "hot_page") {
+    val content: LazyListScope.() -> Unit = content@{
         item(key = "tabs") {
             TabRow(
                 tabs = boards.map { it.label },
@@ -390,6 +390,30 @@ fun HotPageScreen(nav: NavState) {
             }
         }
     }
+    val embed = embeddedTopInset
+    if (embed == null) {
+        MiuixPage(nav, "热门", "hot_page", content)
+    } else {
+        Box(Modifier.fillMaxSize().background(pageContainerColor())) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().scrollEndHaptic().testTag("hot_tab"),
+                contentPadding = PaddingValues(
+                    start = 12.dp,
+                    top = embed + 12.dp,
+                    end = 12.dp,
+                    bottom = 96.dp + navBottomPadding(),
+                ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                content = content,
+            )
+        }
+    }
+}
+
+/** 热门 Tab（底栏第三项）：复用热门页内容，不带返回顶栏。 */
+@Composable
+fun HotTabScreen(nav: NavState, topInset: androidx.compose.ui.unit.Dp) {
+    HotPageScreen(nav, embeddedTopInset = topInset)
 }
 
 /** 分组管理：读取账号里的自建关注分组。 */
