@@ -171,6 +171,9 @@ fun StatusCard(
     val scheme = MiuixTheme.colorScheme
     val scope = rememberCoroutineScope()
     val effectiveFavorited = App.repo.isFavorited(status.id)
+    val canShowMore = onToggleFavorite != null || onToggleCloudFavorite != null || onDelete != null ||
+        onEdit != null || onModifyVisible != null || onCopyLinks != null || onCopyWeiboLink != null ||
+        onShareImage != null || onBlockAuthor != null || onNotInterested != null
     var cloudFavorited by remember(status.id) { mutableStateOf(status.favorited) }
     var favAnchor by remember { mutableStateOf(Rect.Zero) }
     val canDelete = !App.repo.guest &&
@@ -335,6 +338,7 @@ fun StatusCard(
             onShareImage = handleShareImage,
             onBlockAuthor = handleBlockAuthor,
             onNotInterested = handleNotInterested,
+            showMore = false,
         )
         if (status.textHtml.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
@@ -415,25 +419,42 @@ fun StatusCard(
                             enabled = actionsEnabled,
                         )
                     }
-                    Box(Modifier.onGloballyPositioned { coordinates ->
-                        val pos = coordinates.positionInWindow()
-                        favAnchor = Rect(pos.x, pos.y, pos.x + coordinates.size.width.toFloat(), pos.y + coordinates.size.height.toFloat())
-                    }) {
-                        ActionIcon(
-                            icon = if (cloudFavorited) MiboIcons.StarFill else MiboIcons.Star,
-                            text = "",
-                            onClick = handleCloudFavorite,
-                            tint = if (cloudFavorited) scheme.primary else scheme.onSurfaceSecondary,
-                            enabled = actionsEnabled,
-                            contentDescription = "收藏微博",
-                        )
+                    if (canDelete || canShowMore) {
+                        Box(
+                            modifier = Modifier.onGloballyPositioned { coordinates ->
+                                val pos = coordinates.positionInWindow()
+                                favAnchor = Rect(pos.x, pos.y, pos.x + coordinates.size.width.toFloat(), pos.y + coordinates.size.height.toFloat())
+                            },
+                        ) {
+                            StatusMoreButton(
+                                statusId = status.id,
+                                favorited = effectiveFavorited,
+                                cloudFavorited = cloudFavorited,
+                                onToggleFavorite = handleFavorite,
+                                onToggleCloudFavorite = handleCloudFavorite,
+                                onDelete = if (canDelete) { { if (!deleting) confirmDelete = true } } else null,
+                                onEdit = handleEdit,
+                                onModifyVisible = handleModifyVisible,
+                                onCopyLinks = handleCopyLinks,
+                                onCopyWeiboLink = handleCopyWeiboLink,
+                                onShareImage = handleShareImage,
+                                onBlockAuthor = handleBlockAuthor,
+                                onNotInterested = handleNotInterested,
+                            )
+                        }
                     }
                 }
             }
         }
     }
-    // 全应用统一平铺：无卡片底色与圆角，内容全宽，条间一条与正文同缩进的细分隔线。
-    Column(modifier = modifier.fillMaxWidth()) {
+    // Share Miuix：每条微博做成圆角卡片，卡片之间留空隙。
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(scheme.surfaceContainer),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
