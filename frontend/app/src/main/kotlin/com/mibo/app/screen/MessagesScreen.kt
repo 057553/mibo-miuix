@@ -38,8 +38,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalTextStyle
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -207,7 +207,7 @@ fun MessagesScreen(
                                 .fillMaxWidth()
                                 .height(40.dp)
                                 .onFocusChanged { searchFocused = it.isFocused || query.isNotEmpty() },
-                            textStyle = LocalTextStyle.current.copy(
+                            textStyle = TextStyle(
                                 color = searchScheme.onSurface,
                                 fontSize = 15.sp,
                             ),
