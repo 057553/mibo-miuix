@@ -830,42 +830,9 @@ fun MainShell(nav: NavState) {
     )
 
 
-    // 抽屉左缘手势用的像素阈值：密度在组合期取好，pointerInput 内不再读 CompositionLocal。
-    val drawerDensity = LocalDensity.current
     Box(
         Modifier
             .fillMaxSize()
-            .pointerInput(drawerDensity) {
-                // 抽屉左缘手势：仅当按下点落在屏幕左缘 ≤24dp 内才跟踪，横向右滑
-                // 超过 60dp 且横向占优时打开分享抽屉（一次性触发）。确认接管前
-                // 不消费任何事件——信息流的横滑、竖滑与点按照常结算；触发后消费
-                // 剩余事件到抬手，避免 up 落到下层误触点按。
-                val edgeWidthPx = with(drawerDensity) { 24.dp.toPx() }
-                val triggerPx = with(drawerDensity) { 60.dp.toPx() }
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    if (down.position.x > edgeWidthPx) return@awaitEachGesture
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
-                        val dx = change.position.x - down.position.x
-                        val dy = change.position.y - down.position.y
-                        if (dx > triggerPx && dx > abs(dy)) {
-                            shareDrawerOpen = true
-                            // 接管：消费到抬手为止。
-                            while (true) {
-                                val tail = awaitPointerEvent()
-                                val tailChange = tail.changes.firstOrNull { it.id == down.id }
-                                tailChange?.consume()
-                                if (tailChange == null || !tailChange.pressed) break
-                            }
-                            break
-                        }
-                        // 未达阈值不消费任何事件，交给下层（信息流横滑等）结算。
-                    }
-                }
-            }
             .nestedScroll(hideBarsConnection)
     ) {
         // The bar floats over the page, so the line it ends at is reported from the bar itself and
@@ -1568,7 +1535,7 @@ private fun SearchResultContainer(
     content: @Composable (shownResults: Boolean, resultsVisible: Boolean) -> Unit,
 ) {
     Box(modifier) {
-        Box(
+    Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = state.contentAlpha.value },
@@ -1635,7 +1602,7 @@ private fun HomeSearchOverlay(
 
     Box(modifier) {
         val history = App.settings.searchHistory
-        Box(
+    Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
@@ -2087,7 +2054,7 @@ private fun SegmentedTabRow(
             modifier = Modifier.matchParentSize(),
         )
         Box(Modifier.matchParentSize().padding(5.dp)) {
-        Box(
+    Box(
             Modifier
                 .offset(x = indicatorX)
                 .width(indicatorWidth)
@@ -2509,9 +2476,9 @@ fun FloatingBottomBar(
         // 胶囊总宽保持 3 项时的宽度（3×64 + 2×4 间隔），边距与展开钮位置都不用动。
         val primaryItems = remember(items) { BottomBarItem.normalizeHorizontal(items) }
         val itemWidth = if (primaryItems.size <= 3) {
-            72.dp
+            62.dp
         } else {
-            ((232f - 4f * (primaryItems.size - 1)) / primaryItems.size).dp
+            ((200f - 4f * (primaryItems.size - 1)) / primaryItems.size).dp
         }
         // 系统柔光玻璃探针（v2.34 试用）：开关开且框架方法齐全时，横胶囊改自绘容器，
         // 玻璃层垫 AndroidView 走系统材质（条目行与原组件共用同一份）；反射失败或
@@ -2614,7 +2581,7 @@ fun FloatingBottomBar(
         )
         val barRow: @Composable () -> Unit = {
           Box {
-            val indicatorStepPx = with(LocalDensity.current) { (itemWidth + 4.dp).toPx() }
+            val indicatorStepPx = with(LocalDensity.current) { itemWidth.toPx() }
             Box(
                 Modifier
                     // offset 用 lambda 版：位置状态只在布局阶段读，不进组合；
@@ -2622,7 +2589,7 @@ fun FloatingBottomBar(
                     // 拖动每帧零重组、零重排。
                     .offset { IntOffset((indicatorStepPx * indicatorPos.value).roundToInt(), 0) }
                     .width(itemWidth)
-                    .height(48.dp)
+                    .height(52.dp)
                     .align(Alignment.CenterStart)
                     .graphicsLayer {
                         val stretch = if (dragging) {
@@ -2681,7 +2648,7 @@ fun FloatingBottomBar(
                     },
                 ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 // 胶囊内为横栏栏位（默认消息/微博/搜索）；tab 值仍沿用
                 // 0=微博 / 1=消息 / 2=我，只换视觉顺序，避免影响 nav.mainTab 的持久化语义。
@@ -2838,7 +2805,7 @@ internal fun Modifier.observePress(onPressedChange: (Boolean) -> Unit): Modifier
  */
 private fun Modifier.bottomBarSwipeSelect(
     itemCount: Int,
-    itemGap: Dp = 4.dp,
+    itemGap: Dp = 0.dp,
     onHoverChange: (Int?) -> Unit,
     // 拖动中手指的连续条目位置（格为单位，钳在首尾条目中心之间），指示胶囊跟手用。
     onDragPosition: (Float) -> Unit = {},
@@ -2926,7 +2893,7 @@ private fun FloatingTabItem(
     icon: ImageVector,
     selectedIcon: ImageVector,
     label: String,
-    itemWidth: Dp = 72.dp,
+    itemWidth: Dp = 62.dp,
     showDot: Boolean = false,
     badgeCount: Int = 0,
     highlightOverride: Boolean? = null,
@@ -2944,7 +2911,7 @@ private fun FloatingTabItem(
     Row(
         modifier
             .width(itemWidth)
-            .height(56.dp)
+            .height(52.dp)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -3518,7 +3485,7 @@ private fun ShareDrawer(
         "设置" to { onOpen(Route.Settings) },
     )
     Box(Modifier.fillMaxSize().testTag("share_drawer")) {
-        Box(
+    Box(
             Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.35f))
