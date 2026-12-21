@@ -764,57 +764,52 @@ fun DetailScreen(nav: NavState, id: String, mid: String, readOnly: Boolean = fal
                 DetailFloatingToolbar(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .padding(horizontal = 16.dp)
                         .padding(bottom = navBottomPadding() + 8.dp),
                 ) {
-                    DetailFloatingToolbarItem(
-                        icon = MiboIcons.Repost,
-                        count = fmtCount(current?.reposts ?: 0),
-                        contentDescription = "转发",
-                        onClick = { repostDialog = true },
-                        modifier = Modifier.testTag("detail_repost"),
-                        enabled = !readOnly,
-                    )
-                    DetailFloatingToolbarItem(
-                        icon = MiboIcons.Comment,
-                        count = fmtCount(current?.comments ?: 0),
-                        contentDescription = "评论",
-                        onClick = { commentDialog = true },
-                        modifier = Modifier.testTag("detail_comment"),
-                        enabled = !readOnly,
-                    )
-                    DetailFloatingToolbarItem(
-                        icon = if (currentFavorited) MiboIcons.StarFill else MiboIcons.Star,
-                        count = "",
-                        contentDescription = if (currentFavorited) "已收藏" else "收藏",
-                        onClick = {
-                            val s = status ?: return@DetailFloatingToolbarItem
-                            val next = App.repo.toggleLocalFavorite(s)
-                            status = s
-                            App.toast(if (next) "已收藏" else "已取消收藏")
-                        },
-                        modifier = Modifier.testTag("detail_favorite"),
-                        active = currentFavorited,
-                        enabled = current != null,
-                    )
-                    var detailLikeAnchor by remember { mutableStateOf(Rect.Zero) }
-                    DetailFloatingToolbarItem(
-                        icon = if (current?.liked == true) MiboIcons.HeartFill else MiboIcons.Heart,
-                        count = fmtCount(current?.attitudes ?: 0),
-                        contentDescription = if (current?.liked == true) "已赞" else "赞",
-                        onClick = {
-                            val s = status ?: return@DetailFloatingToolbarItem
-                            scope.launch {
-                                App.toggleStatusLike(s, detailLikeAnchor)?.let { status = it }
-                            }
-                        },
-                        modifier = Modifier.testTag("detail_like")
-                            .onGloballyPositioned { coordinates ->
-                                val pos = coordinates.positionInWindow()
-                                detailLikeAnchor = Rect(pos.x, pos.y, pos.x + coordinates.size.width.toFloat(), pos.y + coordinates.size.height.toFloat())
-                            },
-                        active = current?.liked == true,
-                        enabled = !readOnly,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clickable(enabled = !readOnly) { commentDialog = true }
+                                .testTag("detail_comment_input"),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Text(
+                                text = "说点什么吧……",
+                                fontSize = 14.sp,
+                                color = scheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        Icon(
+                            imageVector = if (current?.liked == true) MiboIcons.HeartFill else MiboIcons.Heart,
+                            contentDescription = if (current?.liked == true) "已赞" else "赞",
+                            tint = if (current?.liked == true) scheme.primary else scheme.onSurfaceContainer,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clickable {
+                                    val target = status ?: return@clickable
+                                    scope.launch {
+                                        App.toggleStatusLike(target, Rect.Zero)?.let { status = it }
+                                    }
+                                }
+                                .testTag("detail_like"),
+                        )
+                        Spacer(Modifier.width(16.dp))
+                        Icon(
+                            imageVector = MiboIcons.Repost,
+                            contentDescription = "转发",
+                            tint = scheme.onSurfaceContainer,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clickable(enabled = !readOnly) { repostDialog = true }
+                                .testTag("detail_repost"),
+                        )
+                    }
                 }
             }
         }
@@ -1919,7 +1914,7 @@ private fun SortProgressLine(visible: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-private val DetailToolbarHeight = 56.dp
+private val DetailToolbarHeight = 48.dp
 private val DetailToolbarItemHeight = 48.dp
 private val DetailToolbarItemMinWidth = 56.dp
 
@@ -1931,7 +1926,7 @@ private fun DetailFloatingToolbar(
     val scheme = MiuixTheme.colorScheme
     val backdrop = LocalBackdrop.current
     val blur = blurEffectsEnabled()
-    val glassActive = blur && backdrop != null
+    val glassActive = false
     val isDark = scheme.background.luminance() < 0.5f
     var pressed by remember { mutableStateOf(false) }
     val pressProgress by animateFloatAsState(
@@ -1952,22 +1947,13 @@ private fun DetailFloatingToolbar(
                     scaleY = scale
                 },
         ) {
-            SystemGlassBackground(
-                cornerRadius = DetailToolbarHeight / 2,
-                isDark = isDark,
-                label = "detail_bottom_capsule",
-                fallback = if (glassActive && backdrop != null) {
-                    Modifier.coolBarGlassPanel(
-                        backdrop, isDark, DetailToolbarHeight / 2,
-                        pressProgress = pressProgress,
-                    )
-                } else {
-                    Modifier.background(
-                        scheme.surfaceContainer.copy(alpha = App.settings.barGlassAlpha),
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        scheme.surfaceContainer.copy(alpha = 0.88f),
                         RoundedCornerShape(DetailToolbarHeight / 2),
-                    )
-                },
-                modifier = Modifier.matchParentSize(),
+                    ),
             )
             FloatingToolbar(
                 color = Color.Transparent,
