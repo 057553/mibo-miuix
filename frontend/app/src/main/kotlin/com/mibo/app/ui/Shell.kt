@@ -10,6 +10,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import android.Manifest
@@ -820,7 +822,44 @@ fun MainShell(nav: NavState) {
     )
 
 
-    Box(Modifier.fillMaxSize().nestedScroll(hideBarsConnection)) {
+    // 抽屉左缘手势用的像素阈值：密度在组合期取好，pointerInput 内不再读 CompositionLocal。
+    val drawerDensity = LocalDensity.current
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(drawerDensity) {
+                // 抽屉左缘手势：仅当按下点落在屏幕左缘 ≤24dp 内才跟踪，横向右滑
+                // 超过 60dp 且横向占优时打开分享抽屉（一次性触发）。确认接管前
+                // 不消费任何事件——信息流的横滑、竖滑与点按照常结算；触发后消费
+                // 剩余事件到抬手，避免 up 落到下层误触点按。
+                val edgeWidthPx = with(drawerDensity) { 24.dp.toPx() }
+                val triggerPx = with(drawerDensity) { 60.dp.toPx() }
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (down.position.x > edgeWidthPx) return@awaitEachGesture
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        val dx = change.position.x - down.position.x
+                        val dy = change.position.y - down.position.y
+                        if (dx > triggerPx && dx > abs(dy)) {
+                            shareDrawerOpen = true
+                            // 接管：消费到抬手为止。
+                            while (true) {
+                                val tail = awaitPointerEvent()
+                                val tailChange = tail.changes.firstOrNull { it.id == down.id }
+                                tailChange?.consume()
+                                if (tailChange == null || !tailChange.pressed) break
+                            }
+                            break
+                        }
+                        // 未达阈值不消费任何事件，交给下层（信息流横滑等）结算。
+                    }
+                }
+            }
+            .nestedScroll(hideBarsConnection)
+    ) {
         // The bar floats over the page, so the line it ends at is reported from the bar itself and
         // read by anything that has to be placed clear of it.
         CompositionLocalProvider(
@@ -1222,7 +1261,11 @@ fun MainShell(nav: NavState) {
             }
         }
 
-        if (shareDrawerOpen) {
+        AnimatedVisibility(
+            visible = shareDrawerOpen,
+            enter = slideInHorizontally { -it } + fadeIn,
+            exit = slideOutHorizontally { -it } + fadeOut,
+        ) {
             ShareDrawer(
                 onClose = { shareDrawerOpen = false },
                 onOpen = { route ->
@@ -2458,9 +2501,9 @@ fun FloatingBottomBar(
         // 胶囊总宽保持 3 项时的宽度（3×64 + 2×4 间隔），边距与展开钮位置都不用动。
         val primaryItems = remember(items) { BottomBarItem.normalizeHorizontal(items) }
         val itemWidth = if (primaryItems.size <= 3) {
-            62.dp
+            72.dp
         } else {
-            ((200f - 4f * (primaryItems.size - 1)) / primaryItems.size).dp
+            ((232f - 4f * (primaryItems.size - 1)) / primaryItems.size).dp
         }
         // 系统柔光玻璃探针（v2.34 试用）：开关开且框架方法齐全时，横胶囊改自绘容器，
         // 玻璃层垫 AndroidView 走系统材质（条目行与原组件共用同一份）；反射失败或
@@ -2571,7 +2614,7 @@ fun FloatingBottomBar(
                     // 拖动每帧零重组、零重排。
                     .offset { IntOffset((indicatorStepPx * indicatorPos.value).roundToInt(), 0) }
                     .width(itemWidth)
-                    .height(44.dp)
+                    .height(48.dp)
                     .align(Alignment.CenterStart)
                     .graphicsLayer {
                         val stretch = if (dragging) {
@@ -2666,7 +2709,7 @@ fun FloatingBottomBar(
                 Box(
                     Modifier
                         .padding(start = (sideMargin / barScale).dp)
-                        .height(52.dp),
+                        .height(56.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                   // 内层 Box 与胶囊同尺寸：按压观察与胀大缩放都套它，
@@ -2875,7 +2918,7 @@ private fun FloatingTabItem(
     icon: ImageVector,
     selectedIcon: ImageVector,
     label: String,
-    itemWidth: Dp = 62.dp,
+    itemWidth: Dp = 72.dp,
     showDot: Boolean = false,
     badgeCount: Int = 0,
     highlightOverride: Boolean? = null,
@@ -2893,7 +2936,7 @@ private fun FloatingTabItem(
     Row(
         modifier
             .width(itemWidth)
-            .height(52.dp)
+            .height(56.dp)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,

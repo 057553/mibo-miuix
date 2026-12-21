@@ -29,6 +29,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -184,6 +187,7 @@ fun MessagesScreen(
                 // Share 风格搜索胶囊：未聚焦时居中显示放大镜 +「搜索」占位（主题表面色胶囊，无玻璃）；
                 // 聚焦后进入输入态，输入实时过滤会话列表（联系人名与摘要均参与匹配，功能不丢）。
                 var searchFocused by remember { mutableStateOf(false) }
+                val searchFocusRequester = remember { FocusRequester() }
                 val searchScheme = MiuixTheme.colorScheme
                 val capsuleShape = CircleShape
                 Box(
@@ -197,7 +201,10 @@ fun MessagesScreen(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                        ) { if (!searchFocused) searchFocused = true },
+                        ) { if (!searchFocused) {
+                            searchFocused = true
+                            searchFocusRequester.requestFocus()
+                        } },
                 ) {
                     if (searchFocused) {
                         BasicTextField(
@@ -206,6 +213,7 @@ fun MessagesScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(40.dp)
+                                .focusRequester(searchFocusRequester)
                                 .onFocusChanged { searchFocused = it.isFocused || query.isNotEmpty() },
                             textStyle = TextStyle(
                                 color = searchScheme.onSurface,

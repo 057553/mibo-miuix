@@ -255,20 +255,30 @@ fun HotPageScreen(nav: NavState, embeddedTopInset: androidx.compose.ui.unit.Dp? 
     val boards = HotBoard.entries
     var boardIndex by remember { mutableIntStateOf(0) }
     val board = boards[boardIndex]
-    var items by remember { mutableStateOf<List<HotItem>?>(null) }
+    // SWR：进页/切榜先吃缓存（有就直接显示），再后台刷新；完全无缓存才走 loading。
+    var items by remember(board) { mutableStateOf<List<HotItem>?>(App.hotCache[board]) }
     var error by remember { mutableStateOf<String?>(null) }
+    var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val linkHandler = LocalLinkHandler.current
 
     suspend fun load(target: HotBoard) {
         error = null
-        items = null
-        runCatching { App.repo.hot(target, force = true) }
-            .onSuccess { items = it }
-            .onFailure {
-                error = it.message ?: "加载失败"
+        refreshing = true
+        try {
+            val fresh = App.repo.hot(target, force = true)
+            App.hotCache[target] = fresh
+            items = fresh
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            // 有缓存就静默保留旧数据，不打断展示；完全无缓存才标错。
+            if (App.hotCache[target] == null) {
+                error = e.message ?: "加载失败"
                 items = emptyList()
             }
+        } finally {
+            refreshing = false
+        }
     }
     LaunchedEffect(board) { load(board) }
 
@@ -283,7 +293,8 @@ fun HotPageScreen(nav: NavState, embeddedTopInset: androidx.compose.ui.unit.Dp? 
         val list = items
         when {
             list == null -> item(key = "loading") { LoadingState() }
-            error != null -> item(key = "error") {
+            refreshing && list.isEmpty() -> item(key = "loading") { LoadingState() }
+            error != null && list.isEmpty() -> item(key = "error") {
                 ErrorState(error!!) { scope.launch { load(board) } }
             }
             list.isEmpty() -> item(key = "empty") { EmptyState("${board.label}暂时没有内容") }

@@ -928,6 +928,7 @@ fun TimelineScreen(
     HorizontalPager(
         state = pagerState,
         modifier = Modifier.fillMaxSize(),
+        userScrollEnabled = false, // 底栏点击切换，禁横滑
     ) { page ->
         if (page in hotPages) {
             HotSearchTabPage(

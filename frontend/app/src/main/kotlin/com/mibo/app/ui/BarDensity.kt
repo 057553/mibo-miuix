@@ -183,10 +183,12 @@ fun glassBarContentTop(topBarHeight: Dp, gap: Dp): Dp =
  * 两边各 36dp、中间隔 12dp 正好排满 360dp 宽。放大时内容按比例变宽，
  * 只能从两边边距里让出空间（最低留 8dp），中间间隔始终保持 12dp、两钮不重叠；
  * 缩小时边距保持 36dp 不变，间隔自然变大。
+ * v3.9.6-fix5：条目宽 62→72dp（三项总宽 +30dp），胶囊两侧边距同步各收窄，
+ * 水平方向保持居中。
  */
 internal fun barSideMarginDp(containerWidthDp: Float, scale: Float): Float =
     if (scale > 1f) {
-        ((containerWidthDp - 276f * scale - 12f) / 2f).coerceAtLeast(8f)
+        ((containerWidthDp - 306f * scale - 12f) / 2f).coerceAtLeast(8f)
     } else {
-        36f
+        21f
     }

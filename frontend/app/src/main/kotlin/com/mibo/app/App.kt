@@ -19,6 +19,8 @@ import com.mibo.app.data.CacheStore
 import com.mibo.app.data.EditDraft
 import com.mibo.app.data.FeedSnapshotStore
 import com.mibo.app.data.FollowTags
+import com.mibo.app.data.HotBoard
+import com.mibo.app.data.HotItem
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import com.mibo.app.data.MessageItem
@@ -92,6 +94,12 @@ object App {
     /** 首页时间线的续看快照，见 [FeedSnapshotStore]。 */
     lateinit var snapshots: FeedSnapshotStore
         private set
+
+    /**
+     * 热搜 SWR 缓存：按榜单缓存上次成功拉到的条目，进页先显缓存再后台刷新，
+     * 刷新成功静默覆盖，失败时旧数据照用，不再白屏转圈。
+     */
+    val hotCache = java.util.concurrent.ConcurrentHashMap<HotBoard, List<HotItem>>()
 
     fun isRepoReady(): Boolean = ::repo.isInitialized
 
