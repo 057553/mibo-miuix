@@ -165,6 +165,7 @@ import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InputField
+import top.yukonga.miuix.kmp.basic.ListPopupDefaults
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Text
@@ -494,6 +495,12 @@ fun MainShell(nav: NavState) {
     }
     LaunchedEffect(guest) { loadFeedGroups() }
     val centerOptions = feedTabOptions(feedGroups, allowNone = false, current = centerTab)
+    val shareStreamOptions: List<Pair<String, FeedTabSelection>> =
+        listOf(
+            "全部微博" to FeedTabSelection(FeedTabItem.Recommend),
+            "关注" to FeedTabSelection(FeedTabItem.Follow),
+            "热门" to FeedTabSelection(FeedTabItem.HotSearch),
+        ) + feedGroups.map { "分组 · ${it.name}" to FeedTabSelection(FeedTabItem.Group, it) }
 
     val followIndex = feedTabs.indexOfFirst { it.isFollow }.coerceAtLeast(0)
     val initialPage = feedTabs.indexOfFirst { it.key == App.settings.feedTabKey }.takeIf { it >= 0 }
@@ -863,7 +870,11 @@ fun MainShell(nav: NavState) {
                                 } else {
                                     MessagesScreen(nav, topBarHeight, state = messagesState)
                                 }
-                                else -> HotTabScreen(nav, topBarHeight)
+                                else -> HotTabScreen(nav, topBarHeight) { keyword ->
+                                    nav.setTab(0)
+                                    feedSearchExpanded = true
+                                    submitHomeSearch(keyword)
+                                }
                             }
                         }
                     }
@@ -878,7 +889,7 @@ fun MainShell(nav: NavState) {
             LocalLiquidBackdrop provides if (liquidGlass) liquidBackdrop else null,
         ) {
             PinnedBarDensity {
-                MainBarUnderlay(
+                if (false) MainBarUnderlay(
                     tab = tab,
                     feedPager = feedPager,
                     feedTabs = feedTabs,
@@ -1162,9 +1173,17 @@ fun MainShell(nav: NavState) {
                 ShareTopBar(
                     tab = tab,
                     onMenu = { shareDrawerOpen = true },
-                    onTitleClick = {
-                        if (tab == 0) App.requestFeedTop(scrollToTop = true)
-                        else nav.setTab(0)
+                    titleOptions = if (tab == 0) shareStreamOptions.map { it.first } else emptyList(),
+                    onTitleSelected = { index ->
+                        if (tab == 0) {
+                            shareStreamOptions.getOrNull(index)?.let { (_, selection) ->
+                                App.settings.applyFeedCenterTab(selection)
+                                val target = storeFor(selection)
+                                if (target.error != null) scope.launch { target.refresh() }
+                                val targetPage = feedTabs.indexOfFirst { it.isCenter }.coerceAtLeast(0)
+                                scope.launch { feedPager.animateScrollToPage(targetPage) }
+                            }
+                        }
                     },
                     onSearch = {
                         if (tab == 0) openFeedSearch() else {
@@ -2720,7 +2739,7 @@ fun FloatingBottomBar(
         // 展开钮：占据原「我的」圆钮的位置（同尺寸、同玻璃材质），
         // 点按展开/收回上方的悬浮竖列（刷新 / 发布 / 我的）；展开状态由外层持有，不自动收回。
         // 右边距与胶囊左边距同为 sideMargin（放大时一起让出空间），圆钮本体在缩放密度里长大/缩小。
-        Box(
+        if (false) Box(
             Modifier
                 .align(Alignment.CenterEnd)
                 .padding(end = sideMargin.dp),
@@ -3327,7 +3346,8 @@ private fun ProfileQuickSwitchMenu(
 private fun ShareTopBar(
     tab: Int,
     onMenu: () -> Unit,
-    onTitleClick: () -> Unit,
+    titleOptions: List<String> = emptyList(),
+    onTitleSelected: (Int) -> Unit = {},
     onSearch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -3337,6 +3357,7 @@ private fun ShareTopBar(
         else -> "热门"
     }
     val showArrow = tab == 0
+    var titleMenuOpen by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
             .background(MiuixTheme.colorScheme.surface)
@@ -3352,7 +3373,7 @@ private fun ShareTopBar(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .clip(CircleShape)
                     .clickable { onMenu() }
                     .testTag("share_menu_button"),
                 contentAlignment = Alignment.Center,
@@ -3363,39 +3384,65 @@ private fun ShareTopBar(
                             Modifier
                                 .width(it)
                                 .height(2.dp)
-                                .background(MiuixTheme.colorScheme.onSurface, androidx.compose.foundation.shape.RoundedCornerShape(1.dp)),
+                                .background(MiuixTheme.colorScheme.onSurface, RoundedCornerShape(1.dp)),
                         )
                     }
                 }
             }
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(enabled = showArrow) { onTitleClick() }
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = title,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-                if (showArrow) {
-                    Spacer(Modifier.width(5.dp))
+            Box(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = showArrow) { if (showArrow) titleMenuOpen = true }
+                        .padding(horizontal = 4.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "▾",
-                        fontSize = 13.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        text = title,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MiuixTheme.colorScheme.onSurface,
+                        maxLines = 1,
                     )
+                    if (showArrow) {
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = "▾",
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+                if (showArrow && titleOptions.isNotEmpty()) {
+                    OverlayListPopup(
+                        show = titleMenuOpen,
+                        popupPositionProvider = ListPopupDefaults.DropdownPositionProvider,
+                        onDismissRequest = { titleMenuOpen = false },
+                    ) {
+                        val dismiss = LocalDismissState.current
+                        ListPopupColumn {
+                            titleOptions.forEachIndexed { index, label ->
+                                DropdownImpl(
+                                    item = DropdownItem(text = label, enabled = true),
+                                    optionSize = titleOptions.size,
+                                    isSelected = false,
+                                    index = index,
+                                    onSelectedIndexChange = {
+                                        dismiss?.invoke()
+                                        titleMenuOpen = false
+                                        onTitleSelected(index)
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .clip(CircleShape)
                     .clickable { onSearch() }
                     .testTag("share_search_button"),
                 contentAlignment = Alignment.Center,

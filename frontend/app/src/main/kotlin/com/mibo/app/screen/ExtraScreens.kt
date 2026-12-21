@@ -251,7 +251,7 @@ fun AllFeaturesScreen(nav: NavState) {
 
 /** 热门页：微博热搜（两列榜单）+ 分类 Tab，数据走真实热搜接口。 */
 @Composable
-fun HotPageScreen(nav: NavState, embeddedTopInset: androidx.compose.ui.unit.Dp? = null) {
+fun HotPageScreen(nav: NavState, embeddedTopInset: androidx.compose.ui.unit.Dp? = null, onHotKeyword: ((String) -> Unit)? = null) {
     val boards = HotBoard.entries
     var boardIndex by remember { mutableIntStateOf(0) }
     val board = boards[boardIndex]
@@ -320,8 +320,13 @@ fun HotPageScreen(nav: NavState, embeddedTopInset: androidx.compose.ui.unit.Dp? 
                                     modifier = Modifier
                                         .weight(1f)
                                         .clickable {
-                                            if (item.scheme.isNotBlank()) linkHandler(item.scheme)
-                                            else App.toast("该条目暂无跳转链接")
+                                            if (onHotKeyword != null) {
+                                                onHotKeyword(item.title)
+                                            } else if (item.scheme.isNotBlank()) {
+                                                linkHandler(item.scheme)
+                                            } else {
+                                                App.toast("该条目暂无跳转链接")
+                                            }
                                         }
                                         .padding(vertical = 8.dp),
                                 ) {
@@ -412,8 +417,12 @@ fun HotPageScreen(nav: NavState, embeddedTopInset: androidx.compose.ui.unit.Dp? 
 
 /** 热门 Tab（底栏第三项）：复用热门页内容，不带返回顶栏。 */
 @Composable
-fun HotTabScreen(nav: NavState, topInset: androidx.compose.ui.unit.Dp) {
-    HotPageScreen(nav, embeddedTopInset = topInset)
+fun HotTabScreen(
+    nav: NavState,
+    topInset: androidx.compose.ui.unit.Dp,
+    onHotKeyword: ((String) -> Unit)? = null,
+) {
+    HotPageScreen(nav, embeddedTopInset = topInset, onHotKeyword = onHotKeyword)
 }
 
 /** 分组管理：读取账号里的自建关注分组。 */
