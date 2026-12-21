@@ -3376,17 +3376,28 @@ private fun ShareTopBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(enabled = showArrow) { if (showArrow) titleMenuOpen = true }
-                        .padding(horizontal = 4.dp, vertical = 12.dp),
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = title,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                    )
+                    // Share 样式：标题下方一条短横线指示器（约 18dp 宽、2dp 高、主题主色、全圆角），
+                    // 跟随标题起点左对齐。
+                    Column(horizontalAlignment = Alignment.Start) {
+                        Text(
+                            text = title,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Box(
+                            Modifier
+                                .width(18.dp)
+                                .height(2.dp)
+                                .background(MiuixTheme.colorScheme.primary, RoundedCornerShape(1.dp)),
+                        )
+                    }
                     if (showArrow) {
                         Spacer(Modifier.width(5.dp))
                         Text(

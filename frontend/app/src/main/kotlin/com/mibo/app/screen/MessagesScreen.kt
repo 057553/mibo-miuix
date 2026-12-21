@@ -3,6 +3,7 @@ package com.mibo.app.screen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -32,7 +34,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalTextStyle
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,8 +67,8 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.extended.Favorites
 import top.yukonga.miuix.kmp.icon.extended.Messages
 import top.yukonga.miuix.kmp.icon.extended.Community
+import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -175,16 +181,81 @@ fun MessagesScreen(
             verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
             item(key = "share_search") {
-                TextField(
-                    value = query,
-                    onValueChange = { query = it },
+                // Share 风格搜索胶囊：未聚焦时居中显示放大镜 +「搜索」占位（主题表面色胶囊，无玻璃）；
+                // 聚焦后进入输入态，输入实时过滤会话列表（联系人名与摘要均参与匹配，功能不丢）。
+                var searchFocused by remember { mutableStateOf(false) }
+                val searchScheme = MiuixTheme.colorScheme
+                val capsuleShape = CircleShape
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 6.dp)
-                        .testTag("message_search"),
-                    label = "搜索",
-                    maxLines = 1,
-                )
+                        .height(40.dp)
+                        .clip(capsuleShape)
+                        .background(searchScheme.surfaceContainerHigh)
+                        .testTag("message_search")
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { if (!searchFocused) searchFocused = true },
+                ) {
+                    if (searchFocused) {
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(40.dp)
+                                .onFocusChanged { searchFocused = it.isFocused || query.isNotEmpty() },
+                            textStyle = LocalTextStyle.current.copy(
+                                color = searchScheme.onSurface,
+                                fontSize = 15.sp,
+                            ),
+                            singleLine = true,
+                            cursorBrush = SolidColor(searchScheme.primary),
+                            decorationBox = { inner ->
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        MiuixIcons.Search, "搜索",
+                                        Modifier.size(18.dp), tint = searchScheme.onSurfaceSecondary,
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Box {
+                                        if (query.isEmpty()) {
+                                            Text(
+                                                "搜索",
+                                                fontSize = 15.sp,
+                                                color = searchScheme.onSurfaceSecondary,
+                                            )
+                                        }
+                                        inner()
+                                    }
+                                }
+                            },
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) { searchFocused = true },
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                MiuixIcons.Search, "搜索",
+                                Modifier.size(18.dp), tint = searchScheme.onSurfaceSecondary,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("搜索", fontSize = 15.sp, color = searchScheme.onSurfaceSecondary)
+                        }
+                    }
+                }
             }
             if (!App.repo.guest) {
                 item(key = "share_entries") {
