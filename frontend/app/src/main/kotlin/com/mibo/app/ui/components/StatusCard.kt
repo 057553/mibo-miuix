@@ -171,9 +171,6 @@ fun StatusCard(
     val scheme = MiuixTheme.colorScheme
     val scope = rememberCoroutineScope()
     val effectiveFavorited = App.repo.isFavorited(status.id)
-    val canShowMore = onToggleFavorite != null || onToggleCloudFavorite != null || onDelete != null ||
-        onEdit != null || onModifyVisible != null || onCopyLinks != null || onCopyWeiboLink != null ||
-        onShareImage != null || onBlockAuthor != null || onNotInterested != null
     var cloudFavorited by remember(status.id) { mutableStateOf(status.favorited) }
     var favAnchor by remember { mutableStateOf(Rect.Zero) }
     val canDelete = !App.repo.guest &&
@@ -419,7 +416,7 @@ fun StatusCard(
                             enabled = actionsEnabled,
                         )
                     }
-                    if (canDelete || canShowMore) {
+                    run {
                         Box(
                             modifier = Modifier.onGloballyPositioned { coordinates ->
                                 val pos = coordinates.positionInWindow()
